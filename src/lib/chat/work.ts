@@ -173,7 +173,7 @@ function describeTool(item: ItemOf<'tool'>) {
 
 const runner =
   /(?<=^|[\s;&|"'(])(?:(?:npm|pnpm|yarn|bun|deno|cargo|go|dotnet|make|mvn|gradle|(?:\.\/)?gradlew|composer|flutter|swift|mix|rake)\s+(?:run\s+)?(?:t|(?:[\w-]+:)*(?:tests?|check|lint|build|vet|clippy|verify|typecheck|e2e|smoke)(?::[\w-]+)*)|node\s+(?:--[\w=-]+\s+)*--test|tsc|svelte-check|pytest|vitest|jest|eslint|mypy|ruff|phpunit|rspec)(?=$|[\s;&|"')])/gi
-const prose = /\.(?:md|mdx|txt|rst)$/i
+const prose = /\.(?:md|mdx|rst)$/i
 /**
  * Checks and pictures of a turn whose last run is older than its last edit, by the times that hwork
  * recorded. An edit that a shell command makes is not seen, and one of only prose does not count.

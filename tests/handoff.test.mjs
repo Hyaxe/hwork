@@ -189,6 +189,31 @@ test('long chats keep the request, the latest reply and a bounded size', async (
   assert.match(prompt, /STEP-8 x+\n\[\d+ characters omitted\]/)
 })
 
+test('the latest turn is always sent, however long it is', async (t) => {
+  const { api, say, script } = setup(t)
+  const id = await api('new')
+  await say(id, 'ORIGINAL GOAL', { provider: 0 })
+  script((sink) => {
+    for (let i = 0; i < 20; i++) {
+      const long = String(i).repeat(300)
+      sink({
+        event: 'item',
+        item: { id: 'e' + i, kind: 'edit', files: [{ path: long }], status: 'done' }
+      })
+      sink({ event: 'item', item: { id: 'c' + i, kind: 'command', command: long, status: 'done' } })
+    }
+    const text = 'REPLY ' + 'y'.repeat(60000) + ' REPLY END'
+    sink({ event: 'item', item: { id: 'reply', kind: 'text', text, status: 'done' } })
+    sink({ event: 'complete', step: 'Done' })
+  })
+  await say(id, 'PASTED ' + 'x'.repeat(60000))
+  const { prompt } = await say(id, 'go', { provider: 1 })
+  assert.match(prompt, /ORIGINAL GOAL/)
+  assert.match(prompt, /PASTED x+/)
+  assert.match(prompt, /y REPLY END/)
+  assert.ok(prompt.length < 49500, String(prompt.length))
+})
+
 test('a fresh start stays clean, also in a fork', async (t) => {
   const { api, say, idle } = setup(t)
   const id = await api('new')

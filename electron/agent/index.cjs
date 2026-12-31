@@ -292,6 +292,7 @@ function createAgentTools({
     }
   }
   async function picture(run, args, request) {
+    if (run.closed) throw new capture.CaptureError('Stopped.')
     const job = { run, controller: new AbortController(), request }
     pending.add(job)
     try {

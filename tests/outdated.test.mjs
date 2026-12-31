@@ -32,6 +32,7 @@ test('what proves nothing or changes nothing is left out', () => {
   assert.deepEqual(outdated([run('npm test', 'declined'), look('failed'), edit()]), [])
   assert.deepEqual(outdated([run('npm test'), edit('src/a.ts', 'failed')]), [])
   assert.deepEqual(outdated([run('npm test'), edit('docs/guide.md')]), [])
+  assert.deepEqual(outdated([run('pytest'), edit('requirements.txt')]), ['pytest'])
   for (const command of ['git status', 'cat tests/a.test.js', 'git checkout main', 'ls build'])
     assert.deepEqual(outdated([run(command), edit()]), [], command)
 })

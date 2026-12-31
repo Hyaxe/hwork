@@ -1,6 +1,7 @@
 /** Characters of earlier conversation that one message can carry, about 12,000 tokens. */
 const cap = 48000
-const latestCap = 24000
+// Its message, its reply and its work together have to fit in what `cap` leaves.
+const latestCap = 18000
 const messageCap = 8000
 const requestCap = 4000
 const maxEntries = 12
