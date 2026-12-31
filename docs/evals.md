@@ -24,6 +24,8 @@ One sample says little. Use at least three before trusting a difference, and do 
 
 Claude Sonnet 5.6 with low effort, one sample per case, 2026-12-31. `provider-switch` goes on with the default model of Codex.
 
+A second sample of `plan-then-go`, `provider-switch` and `plan-then-other` with the finished code passed too.
+
 Telling every model to link files took `file-link` from 0 of 2 samples to 3 of 3.
 
 | Case            | Before the handoff | With it |
