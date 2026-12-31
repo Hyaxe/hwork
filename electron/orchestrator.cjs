@@ -260,7 +260,7 @@ function createOrchestrator(db, workspace) {
       const words = (p.query || '').toLowerCase().split(/\s+/).filter(Boolean)
       return workspace
         .list()
-        .filter((t) => !t.owner && !t.archived && t.id !== run.thread)
+        .filter((t) => !t.owner && !t.archived && t.stage !== 'blank' && t.id !== run.thread)
         .filter((t) =>
           words.every((word) => (t.title + ' ' + path.basename(t.folder)).toLowerCase().includes(word))
         )

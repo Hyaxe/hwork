@@ -68,6 +68,10 @@ Searching, choosing with the keyboard or mouse, no match and returning the focus
 
 The live stats strip was exercised in headless Edge or Chrome with the demo, whose numbers are simulated, and with unit tests over loopback SSH. The sampling script itself ran under dash and bash on Windows, not on a real Linux server or BusyBox.
 
+## Drafts
+
+Hiding empty threads, the Draft mark, its removal after clearing or sending, and the cleanup at startup were tested with unit tests and in a headless browser against the demo.
+
 ## Limits and titles
 
 Limits and model-written titles have synthetic CLI coverage. The installed Codex and Claude CLIs accepted the arguments with empty configuration folders and no network, up to the point where they ask for a sign-in. Neither feature has run against a signed-in account.

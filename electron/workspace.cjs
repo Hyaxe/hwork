@@ -207,6 +207,16 @@ function createWorkspace(root, host) {
     busy,
     archive: (id) => setArchived(id, true)
   })
+  // Blank threads stay out of the list. The recent ones survive a restart because a window may still show them.
+  for (const row of rows())
+    if (row.stage === 'blank' && !row.archived && !row.owner && row.updated < Date.now() - 86400000)
+      for (const [table, key] of [
+        ['threads', 'id'],
+        ['thread_meta', 'thread'],
+        ['thread_models', 'thread'],
+        ['chat_state', 'thread']
+      ])
+        db.prepare(`DELETE FROM ${table} WHERE ${key}=?`).run(row.id)
   const count = db.prepare('SELECT COUNT(*) AS n FROM threads').get().n
   if (!count) create()
   const links = (folder) =>
@@ -266,6 +276,26 @@ function createWorkspace(root, host) {
       .all()
     return entries.map((row) => ({ ...row, step: runs.get(row.id)?.state?.step || row.step }))
   }
+  /** `stage` is 'blank' while nothing was written, 'draft' while nothing was sent and null afterwards. */
+  function rows() {
+    return db
+      .prepare(
+        `SELECT t.*,m.pinned,s.owner,s.branch,o.model FROM (SELECT rowid AS seq,id,folder,title,provider,updated,archived,
+          CASE WHEN EXISTS(SELECT 1 FROM turns WHERE thread=threads.id)
+              OR EXISTS(SELECT 1 FROM chat_queue WHERE thread=threads.id)
+              OR EXISTS(SELECT 1 FROM scheduled_tasks WHERE thread=threads.id) THEN NULL
+            WHEN trim(draft,char(9,10,13,32))!='' THEN 'draft'
+            WHEN title='New thread' THEN 'blank' END AS stage FROM threads) t
+        LEFT JOIN thread_meta m ON t.id=m.thread LEFT JOIN subagents s ON t.id=s.thread
+        LEFT JOIN thread_models o ON t.id=o.thread AND t.provider=o.provider ORDER BY t.updated DESC,t.seq DESC`
+      )
+      .all()
+      .map((t) => {
+        if (t.stage === 'blank' && attachments.has(t.id)) t.stage = 'draft'
+        else if (t.stage === 'blank' && t.pinned) t.stage = null
+        return { ...t, ...live.summary(t.id) }
+      })
+  }
   function list() {
     return {
       folders: folders(),
@@ -279,12 +309,7 @@ function createWorkspace(root, host) {
         host.demo || host.provider?.demo
           ? require('./providers/demo.cjs').accounts
           : analytics.accounts(),
-      items: db
-        .prepare(
-          'SELECT t.*,m.pinned,s.owner,s.branch,o.model FROM (SELECT rowid AS seq,id,folder,title,provider,updated,archived FROM threads) t LEFT JOIN thread_meta m ON t.id=m.thread LEFT JOIN subagents s ON t.id=s.thread LEFT JOIN thread_models o ON t.id=o.thread AND t.provider=o.provider ORDER BY t.updated DESC,t.seq DESC'
-        )
-        .all()
-        .map((t) => ({ ...t, ...live.summary(t.id) })),
+      items: rows(),
       usage: db
         .prepare(
           "SELECT provider, sum(tokens) AS tokens FROM turns WHERE finished IS NOT NULL AND step != 'Imported' AND NOT EXISTS(SELECT 1 FROM copied_turns WHERE id=turns.id) GROUP BY provider"
@@ -683,6 +708,15 @@ function createWorkspace(root, host) {
     if (action === 'draft') {
       check(typeof p.value === 'string' && p.value.length <= 100000)
       db.prepare('UPDATE threads SET draft=? WHERE id=?').run(p.value, t.id)
+      const written = !!p.value.trim()
+      if (written !== !!t.draft.trim()) {
+        // A draft is as old as its first word, not as the moment the empty thread was opened.
+        if (written)
+          db.prepare(
+            'UPDATE threads SET updated=? WHERE id=? AND NOT EXISTS(SELECT 1 FROM turns WHERE thread=threads.id)'
+          ).run(Date.now(), t.id)
+        push({ event: 'threads' })
+      }
     } else if (action === 'rename') {
       db.prepare('UPDATE threads SET title=? WHERE id=?').run(string(p.title, 120), t.id)
     } else if (action === 'archive') {

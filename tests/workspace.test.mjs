@@ -310,6 +310,40 @@ test('recent context follows the active configuration through a fork and usage c
   assert.equal(report.total.turns, 4)
 })
 
+test('a thread is blank until something is written and a draft until it is sent', async (t) => {
+  const { api, root, workspace, host } = setup(t)
+  const stage = async (id) => (await api('list')).items.find((r) => r.id === id)?.stage
+  const id = await api('new')
+  assert.equal(await stage(id), 'blank')
+  await api('draft', { id, value: ' \n ' })
+  assert.equal(await stage(id), 'blank')
+  await api('draft', { id, value: 'idea' })
+  assert.equal(await stage(id), 'draft')
+  await api('draft', { id, value: '' })
+  assert.equal(await stage(id), 'blank')
+  await api('send', { id, provider: 0, prompt: 'hello' })
+  assert.equal(await stage(id), null)
+  const [pinned, old, recent, kept] = [
+    await api('new'),
+    await api('new'),
+    await api('new'),
+    await api('new')
+  ]
+  await api('pin', { id: pinned, value: true })
+  await api('draft', { id: kept, value: 'keep me' })
+  for (const x of [id, pinned, old, kept]) workspace.seedTime(x, Date.now() - 2 * 86400000)
+  const next = createWorkspace(root, host)
+  try {
+    const ids = (await next.invoke('list')).items.map((r) => r.id)
+    assert.deepEqual(
+      [id, pinned, old, recent, kept].map((x) => ids.includes(x)),
+      [true, true, false, true, true]
+    )
+  } finally {
+    next.close()
+  }
+})
+
 test('Choosing a project keeps a scratch draft and cannot redirect existing work', async (t) => {
   const { api, root, host } = setup(t)
   const id = await api('new')

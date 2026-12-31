@@ -40,7 +40,10 @@
   let due = $state('')
   let busy = $state(false)
   let problem = $state('')
-  const threads = $derived(app.visible())
+  /** The open thread can be scheduled even while it is empty and out of the list. */
+  const threads = $derived(
+    app.rows.filter((t) => !t.archived && !t.owner && (t.stage !== 'blank' || t.id === app.selected))
+  )
 
   const request = (op: string, payload: Record<string, unknown> = {}) =>
     call<Job[]>('workspace', 'schedule', { op, ...payload })

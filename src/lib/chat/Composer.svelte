@@ -132,6 +132,13 @@
     thread.draft = unsaved
     clearTimeout(saveTimer)
     saveTimer = setTimeout(flush, 350)
+    // The sidebar shows a thread from its first character and drops it again when it is emptied.
+    const row = app.rows.find((r) => r.id === threadId)
+    const stage = unsaved.trim() || attachments.length ? 'draft' : 'blank'
+    if (row?.stage && row.stage !== stage) {
+      row.stage = stage
+      flush()
+    }
   }
   function flush() {
     clearTimeout(saveTimer)

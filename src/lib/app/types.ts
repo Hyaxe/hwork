@@ -104,6 +104,8 @@ export type ThreadRow = {
   pinned?: number | null
   active: number
   status: ThreadStatus
+  /** Set until the first message is sent. `blank` threads hold nothing and stay out of the list. */
+  stage?: 'blank' | 'draft' | null
   settled?: number | boolean
   unread?: number | boolean
   preview?: string

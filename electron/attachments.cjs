@@ -302,7 +302,8 @@ function createAttachments(host) {
       clear(staging.id)
     }
   }
-  return { invoke, approve, clear, release, take, restore }
+  const has = (id) => !!drafts.get(id)?.length
+  return { invoke, has, approve, clear, release, take, restore }
 }
 
 function prepareInput(options, args) {

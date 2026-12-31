@@ -137,3 +137,37 @@ test('a new thread finds its project by typing and hands the focus back to the t
     await focused()
   })
 })
+
+test('a new thread is listed as a draft only while something is written', async () => {
+  await withDemo(async (page) => {
+    const rows = page.locator('[data-thread]')
+    const drafts = rows.filter({ hasText: 'Draft' })
+    await rows.first().waitFor()
+    const before = await rows.count()
+    await page.locator('[aria-label="New thread"]').click()
+    await page.locator('main h1[title="New thread"]').waitFor()
+    await page.waitForTimeout(500)
+    assert.equal(await rows.count(), before)
+
+    const editor = page.locator('[data-composer]').first()
+    await editor.fill('An idea for later')
+    await drafts.waitFor()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: 'artifacts/ui/draft.png' })
+    await editor.fill('')
+    await drafts.waitFor({ state: 'detached' })
+    await editor.fill('An idea for later')
+    await drafts.waitFor()
+
+    await page.locator('[aria-label="New thread"]').click()
+    await page.waitForFunction(() => document.querySelector('[data-composer]')?.value === '')
+    assert.equal(await rows.count(), before + 1)
+    await drafts.click()
+    await page.waitForFunction(
+      () => document.querySelector('[data-composer]')?.value === 'An idea for later'
+    )
+    await page.keyboard.press('Enter')
+    await drafts.waitFor({ state: 'detached' })
+    assert.equal(await rows.count(), before + 1)
+  })
+})

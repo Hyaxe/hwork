@@ -224,6 +224,9 @@
                     {:else if status === 'failed'}<span in:fade class="font-medium text-destructive"
                         >Failed</span
                       >
+                    {:else if row.stage === 'draft'}<span in:fade class="font-medium text-draft"
+                        >Draft</span
+                      >
                     {:else}{age(row.updated, app.now)}{/if}
                   </span>
                 </span>

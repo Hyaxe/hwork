@@ -124,6 +124,7 @@ class App {
       await this.refresh()
       const id = this.rows.some((r) => r.id === saved.thread) ? saved.thread : this.visible()[0]?.id
       if (id) await this.open(id, false)
+      else await this.create('')
       if (saved.area) this.area = saved.area
       this.ready = true
       this.interactions = await call('ui', 'pending').catch(() => [])
@@ -168,7 +169,7 @@ class App {
   }
 
   visible() {
-    return this.rows.filter((row) => !row.archived && !row.owner)
+    return this.rows.filter((row) => !row.archived && !row.owner && row.stage !== 'blank')
   }
   children(id: string) {
     return this.rows.filter((row) => row.owner === id).reverse()
@@ -429,10 +430,9 @@ class App {
   }
 
   async create(folder = this.current?.folder ?? '') {
-    const empty = this.visible().find(
-      (r) => r.folder === folder && r.title === 'New thread' && r.status === 'idle'
-    )
-    if (empty) return this.open(empty.id)
+    const { current } = this
+    if (current?.stage === 'blank' && !current.archived && current.folder === folder)
+      return this.open(current.id)
     try {
       const id = await call('workspace', 'new', {
         folder,
@@ -466,6 +466,7 @@ class App {
     if (this.selected === row.id) {
       const next = this.visible()[0]
       if (next) await this.open(next.id, false)
+      else await this.create('')
     }
     this.toast('Thread archived', 'info', {
       label: 'Undo',

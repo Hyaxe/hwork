@@ -91,7 +91,7 @@ Every item has `{ id, kind, status: 'running'|'done'|'failed'|'declined', starte
 - `{ event: 'grants', thread }` means that thread's resource access changed.
 - `{ event: 'database-session' | 'database-log', id }`, `{ event: 'database-task', task }` and `{ event: 'database-task-removed', id }` report database engine sessions and background tasks. See [databases](databases.md#engine-session).
 
-List rows add `status: 'idle'|'working'|'waiting'|'failed'`, `settled`, `unread`, `preview` and `model`. A [subagent](orchestration.md) row has `owner`, the thread it works for, and `branch` when it runs in a worktree. A turn that subagent reports started has `reports: [{ thread, title, status }]`. `stop` without `turn` stops the foreground reply of that thread.
+List rows add `status: 'idle'|'working'|'waiting'|'failed'`, `settled`, `unread`, `preview`, `model` and `stage`. `stage` is `blank` while a thread holds nothing, `draft` while it has text or images but no message was sent, and null afterwards. Clients leave blank threads out of the list, and the runtime deletes those older than a day when it starts. A [subagent](orchestration.md) row has `owner`, the thread it works for, and `branch` when it runs in a worktree. A turn that subagent reports started has `reports: [{ thread, title, status }]`. `stop` without `turn` stops the foreground reply of that thread.
 
 ## Providers
 

@@ -37,6 +37,7 @@
   --working: oklch(0.72 0.14 255);
   --waiting: oklch(0.8 0.13 78);
   --positive: oklch(0.77 0.14 158);
+  --draft: oklch(0.76 0.11 305);
   --destructive: oklch(0.7 0.17 22);
 
   /* The two terminal hues that have no meaning of their own. */
@@ -95,6 +96,7 @@
   --color-ring: var(--ring);
   --color-working: var(--working);
   --color-waiting: var(--waiting);
+  --color-draft: var(--draft);
   --color-positive: var(--positive);
   --color-destructive: var(--destructive);
   --color-value-number: var(--value-number);
