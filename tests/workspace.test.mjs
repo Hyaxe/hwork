@@ -43,7 +43,8 @@ test('thread context, delegation and inline access', async (t) => {
   assert.equal(calls[3].prompt, 'independent')
   assert.equal(calls[3].write, false)
   await api('send', { id, provider: 1, prompt: 'new provider' })
-  assert.equal(calls[4].prompt, 'new provider')
+  assert.match(calls[4].prompt, /first[^]*second[^]*Current request:\nnew provider$/)
+  assert.doesNotMatch(calls[4].prompt, /child|independent/)
   await api('send', { id, provider: 0, prompt: 'edit', write: true })
   assert.equal((await api('list')).usage[0].tokens, 28)
 })
@@ -73,7 +74,7 @@ test('linking never grants access and revocation or reconnect discards pending o
   }
   await assert.rejects(api('read', request), /expired/)
 })
-test('H3 scratch copy omits deleted records and gives context to the same provider only', async (t) => {
+test('H3 scratch copy omits deleted records and gives context to any provider', async (t) => {
   const { root, api, calls, host } = setup(t)
   const file = path.join(root, 'source.sqlite')
   const db = new DatabaseSync(file)
@@ -90,13 +91,13 @@ test('H3 scratch copy omits deleted records and gives context to the same provid
   assert.deepEqual(row.links, [])
   assert.equal(row.history[0].prompt, 'external')
   await api('send', { id, prompt: 'new', provider: 1 })
-  assert.equal(calls[0].prompt, 'new')
+  assert.match(calls[0].prompt, /\[User\]\nexternal\n<\/earlier_messages>\n\nCurrent request:\nnew$/)
   const again = await api('import', (await api('import'))[0])
   assert.equal(again, id)
   await api('send', { id, prompt: 'more', provider: 0 })
   assert.match(
     calls[1].prompt,
-    /^Prior messages for context:\nUser: external\n\nCurrent user request:\nmore$/
+    /<earlier_messages>\n\[User\]\nexternal\n\n\[User\]\nnew\n\n[^]*Current request:\nmore$/
   )
 })
 test('provider stream mapping and default permission flags', () => {
@@ -239,7 +240,9 @@ test('native context stays scoped, never leaks its identifier and can start fres
   await api('send', { id, provider: 0, isolated: true, prompt: 'only this' })
   assert.equal(calls.at(-1).prompt, 'only this')
   await api('send', { id, provider: 0, prompt: 'normal' })
-  assert.equal(calls.at(-1).prompt, 'normal')
+  // The fresh start leaves out what came before it, and the isolated turn never travels.
+  assert.match(calls.at(-1).prompt, /three[^]*Current request:\nnormal$/)
+  assert.doesNotMatch(calls.at(-1).prompt, /\bone\b|\btwo\b|only this/)
 })
 test('restart keeps partial answers and never replays interrupted work', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hwork-resume-'))
@@ -285,7 +288,7 @@ test('thread overrides never replace scheduled or delegated provider defaults', 
   assert.deepEqual((await api('load', { id })).overrides, {})
 })
 
-test('recent context follows the active configuration through a fork and usage counts originals only', async (t) => {
+test('recent context crosses configurations and forks, and usage counts originals only', async (t) => {
   const { api, calls, host } = setup(t)
   const id = await api('project')
   host.pick = async () => process.execPath
@@ -297,14 +300,13 @@ test('recent context follows the active configuration through a fork and usage c
   const preset = await profiles('save', 1, { from: 'default-0', id: null, name: 'Work', model: 'work' })
   await profiles('activate', 2, { id: preset.selected })
   const turn = await api('send', { id, provider: 0, prompt: 'other context' })
-  assert.doesNotMatch(calls.at(-1).prompt, /default context/)
+  assert.match(calls.at(-1).prompt, /default context/)
   const fork = await api('fork', { id, turn })
   await api('send', { id: fork, provider: 0, prompt: 'continue' })
   assert.match(calls.at(-1).prompt, /other context/)
   await profiles('activate', 3, { id: 'default-0' })
   await api('send', { id: fork, provider: 0, prompt: 'again' })
-  assert.doesNotMatch(calls.at(-1).prompt, /other context/)
-  assert.match(calls.at(-1).prompt, /default context/)
+  assert.match(calls.at(-1).prompt, /default context[^]*other context[^]*continue/)
   const report = await api('analytics', { days: 1 })
   assert.equal(report.total.tokens, 28)
   assert.equal(report.total.turns, 4)

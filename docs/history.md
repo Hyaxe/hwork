@@ -8,7 +8,7 @@
 4. Choose **Scratch threads** or a single already registered hwork folder. Import each H3 project separately to map it to a different local destination. Opening an H3 backup never registers source paths as trusted projects.
 5. Click **Import selected**. The importer commits one thread at a time. Stop or close the dialog to skip subsequent threads. Previously committed items remain available. Expand the report for individual errors or click a successful item to open it. Failed and unprocessed items stay selected for retry.
 
-Only completed, nonblank user and assistant text is copied. V2 agent-created notices in the user role are skipped. Attachments, credentials, CLI sessions, permissions, repository configuration and inherited fork ancestry are not copied. Chats imported into a registered project can see that project's linked resources, subject to a fresh grant. The first message sent in an imported chat takes its latest messages along as context, up to 48,000 characters, if it goes to the same provider. hwork stores the copied text in plaintext in its user profile.
+Only completed, nonblank user and assistant text is copied. V2 agent-created notices in the user role are skipped. Attachments, credentials, CLI sessions, permissions, repository configuration and inherited fork ancestry are not copied. Chats imported into a registered project can see that project's linked resources, subject to a fresh grant. The first message sent in an imported chat takes its messages along as context, up to 48,000 characters, whichever provider it goes to. hwork stores the copied text in plaintext in its user profile.
 
 ## Incremental copies
 

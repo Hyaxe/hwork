@@ -48,6 +48,10 @@ The connection dialog, explorer, query tabs, grids, table designer, object edito
 
 The interface uses Geist and code uses JetBrains Mono, both bundled. A profile that kept the earlier default fonts and sizes moves to the new ones. Screens were reviewed in headless Edge at 1480x924 and 1000x760, not on a range of displays or scale factors. See [design](design.md).
 
+## Continuing a chat
+
+[Handing a chat over](providers.md#working-with-a-turn) to another access mode, model, provider or fork was tested with synthetic providers that record what they receive. How well a signed-in model goes on from that record has not been measured.
+
 ## Subagents
 
 [Delegation](orchestration.md) between models was tested with synthetic providers over the real tool server and in the browser demo. No signed-in CLI has used it, so how well each model picks these tools is unknown.

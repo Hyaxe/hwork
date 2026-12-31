@@ -1,4 +1,4 @@
-const { validProvider, definitions, launchModes } = require('./providers/registry.cjs')
+const { validProvider, definitions, names, launchModes } = require('./providers/registry.cjs')
 const path = require('node:path')
 const fs = require('node:fs')
 const { DatabaseSync } = require('node:sqlite')
@@ -227,6 +227,7 @@ function createWorkspace(root, host) {
   })
   db.exec('CREATE TABLE IF NOT EXISTS turn_profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL)')
   const conversations = require('./conversations.cjs').conversations(db, create)
+  const handoff = require('./handoff.cjs').createHandoff(db, names)
   const registerProject = (value) => {
     check(typeof value === 'string' && path.isAbsolute(value), 'Choose a local folder')
     const folder = fs.realpathSync(value)
@@ -456,21 +457,9 @@ function createWorkspace(root, host) {
       (legacy ? p.native === true : p.native !== false && !p.isolated) && !task
         ? sessions.begin(scope, { fresh: p.fresh === true, recover: !legacy })
         : undefined
-    const previous =
-      task || session?.resume || p.fresh || p.isolated === true || (legacy && session)
-        ? []
-        : db
-            .prepare(
-              "SELECT prompt,text FROM turns WHERE thread=? AND task=0 AND provider=? AND step IN ('Done','Imported') AND COALESCE((SELECT profile FROM turn_profiles WHERE id=turns.id),'')=? AND NOT EXISTS(SELECT 1 FROM private_turns p WHERE p.id=turns.id) ORDER BY rowid DESC LIMIT 60"
-            )
-            .all(t.id, p.provider, profile.profileId || '')
-            .reverse()
-    const history = previous
-      // An imported turn holds one message, so one of the two is empty.
-      .flatMap((m) => [m.prompt && 'User: ' + m.prompt, m.text && 'Assistant: ' + m.text])
-      .filter(Boolean)
-      .join('\n')
-      .slice(-48000)
+    if (p.fresh) handoff.restart(t.id)
+    const earlier =
+      task || p.isolated === true ? { text: '', count: 0 } : handoff.pending(t.id, session)
     const chart = /\b(chart|plot|graph|gr[aá]fico|graficar|grafic[aá])s?\b/iu.test(prompt)
       ? 'For charts use a fenced hwork-chart JSON block with type (bar, line or area), title, optional subtitle, labels (strings) and values (numbers), 2 to 100 matching entries. Use only known data.\n'
       : ''
@@ -482,7 +471,7 @@ function createWorkspace(root, host) {
         ? (host.servers.protocol?.(server) === 'rdp' ? desktopPreface : serverPreface)(server)
         : '') +
       chart +
-      (history ? 'Prior messages for context:\n' + history + '\n\nCurrent user request:\n' : '') +
+      earlier.text +
       prompt
     const id = randomUUID(),
       start = Date.now()
@@ -508,16 +497,34 @@ function createWorkspace(root, host) {
     ).run(start, first, +(task || !!p.queued), +task, p.provider, t.id)
     if (!task && t.title === titles.placeholder)
       void writeTitle(t, p.provider, profile, prompt, first).catch(() => {})
-    if (p.isolated === true || session) db.prepare('INSERT INTO private_turns VALUES(?)').run(id)
+    if (p.isolated === true) db.prepare('INSERT INTO isolated_turns VALUES(?)').run(id)
     if (profile.profileId)
       db.prepare('INSERT INTO turn_profiles VALUES(?,?)').run(id, profile.profileId)
     if (p.resumed) db.prepare('INSERT INTO resumed_turns VALUES(?)').run(id)
     runs.set(id, r)
     const stream = (r.stream = live.begin(id, r, profile.model, effort, legacy ? [] : images))
+    if (earlier.count && !legacy)
+      stream.emit({
+        event: 'item',
+        item: {
+          id: randomUUID(),
+          kind: 'notice',
+          level: 'info',
+          text: `Sent ${earlier.count} earlier ${earlier.count === 1 ? 'message' : 'messages'} of this chat to ${names[p.provider]}.`,
+          status: 'done'
+        }
+      })
+    /** A turn counts as seen once the provider answers anything, even if it is cut off later. */
+    function saw() {
+      if (!session || r.seen) return
+      r.seen = true
+      sessions.saw(session, id)
+    }
     function finish(result) {
       attachments.release(images)
       if (!runs.has(id)) return
       result = { ...r.state, ...result }
+      if (result.step === 'Done') saw()
       if (session) sessions.finish(session, result)
       stream.end(result.step)
       runs.delete(id)
@@ -620,6 +627,7 @@ function createWorkspace(root, host) {
                 r.state.tokens = e.tokens
                 analytics.record(id, profile.model, e.metrics)
               }
+              if (e.event === 'delta' || (e.event === 'item' && e.item.kind !== 'notice')) saw()
               stream.emit(e)
               if (e.event === 'item' && e.item.status === 'running') {
                 r.state.step = e.item.kind
@@ -655,7 +663,9 @@ function createWorkspace(root, host) {
       if (!request) continue
       try {
         // Images are already in the session once the provider answered anything.
-        const images = live.items(turn.id).length ? [] : live.details(turn.id).attachments
+        const images = live.items(turn.id).some((x) => x.kind !== 'notice')
+          ? []
+          : live.details(turn.id).attachments
         send(
           t,
           {
@@ -853,6 +863,7 @@ function createWorkspace(root, host) {
       check(![...runs.values()].some((r) => r.thread === t.id), 'Stop active turns first.')
       pool.drop(t.id)
       sessions.forget(t.id)
+      handoff.restart(t.id)
       return
     }
     if (action === 'draft') {

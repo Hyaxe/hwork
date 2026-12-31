@@ -44,11 +44,18 @@ function createSessions(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS provider_sessions (
       thread TEXT NOT NULL, provider INTEGER NOT NULL, scope TEXT NOT NULL,
-      state TEXT NOT NULL, session_id TEXT, ticket TEXT NOT NULL,
+      state TEXT NOT NULL, session_id TEXT, ticket TEXT NOT NULL, seen TEXT,
       PRIMARY KEY(thread,scope), UNIQUE(provider,session_id)
     );
     UPDATE provider_sessions SET state='interrupted' WHERE state='running';
   `)
+  if (
+    !db
+      .prepare('PRAGMA table_info(provider_sessions)')
+      .all()
+      .some((x) => x.name === 'seen')
+  )
+    db.exec('ALTER TABLE provider_sessions ADD COLUMN seen TEXT')
   // Scopes used to hold the executable as a seventh field.
   const rescope = db.prepare('UPDATE OR IGNORE provider_sessions SET scope=? WHERE rowid=?')
   for (const row of db.prepare('SELECT rowid AS id, scope FROM provider_sessions').all()) {
@@ -57,8 +64,10 @@ function createSessions(db) {
   }
   const record = db.prepare('SELECT * FROM provider_sessions WHERE thread=? AND scope=?')
   const reserve = db.prepare(`INSERT INTO provider_sessions
-    (thread,provider,scope,state,session_id,ticket) VALUES (?,?,?,'running',?,?)
-    ON CONFLICT(thread,scope) DO UPDATE SET state='running',session_id=excluded.session_id,ticket=excluded.ticket`)
+    (thread,provider,scope,state,session_id,ticket,seen) VALUES (?,?,?,'running',?,?,'')
+    ON CONFLICT(thread,scope) DO UPDATE SET state='running',session_id=excluded.session_id,ticket=excluded.ticket,
+    seen=CASE WHEN excluded.session_id IS NULL THEN '' ELSE seen END`)
+  const see = db.prepare('UPDATE provider_sessions SET seen=? WHERE thread=? AND scope=? AND ticket=?')
   const complete = db.prepare(`UPDATE provider_sessions SET state=?,session_id=?
     WHERE thread=? AND scope=? AND ticket=? AND state='running'`)
 
@@ -79,7 +88,9 @@ function createSessions(db) {
       throw new Error('Invalid saved session. Start a fresh session to continue.')
     const ticket = randomUUID()
     reserve.run(thread, index, scope, resume, ticket)
-    const session = Object.freeze({ thread, index, scope, ticket, resume })
+    // The last turn it saw. Null when the session is older than this record.
+    const seen = resume ? previous.seen : ''
+    const session = Object.freeze({ thread, index, scope, ticket, resume, seen })
     issued.set(session, {
       active() {
         const current = record.get(thread, scope)
@@ -121,6 +132,8 @@ function createSessions(db) {
   return {
     begin,
     finish,
+    /** The provider has this turn, and with it every turn before it. */
+    saw: ({ thread, scope, ticket }, turn) => see.run(turn, thread, scope, ticket),
     status,
     has: (options) => status(options) === 'ready',
     forget: (thread) => db.prepare('DELETE FROM provider_sessions WHERE thread=?').run(thread),

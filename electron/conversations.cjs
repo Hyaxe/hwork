@@ -4,7 +4,8 @@ const { setImmediate: yieldToUI } = require('node:timers/promises')
 function conversations(db, create) {
   db.exec(`CREATE TABLE IF NOT EXISTS thread_meta(thread TEXT PRIMARY KEY, pinned INTEGER DEFAULT 0,parent TEXT,origin TEXT);
  CREATE TABLE IF NOT EXISTS copied_turns(id TEXT PRIMARY KEY);
- CREATE TABLE IF NOT EXISTS private_turns(id TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS isolated_turns(id TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS context_starts(thread TEXT PRIMARY KEY, turn TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS thread_turns ON turns(thread);`)
   const payload = db.prepare(
     'SELECT coalesce((SELECT length(attachments) FROM turn_info WHERE turn=?),0)+coalesce((SELECT sum(length(data)) FROM turn_items WHERE turn=?),0) AS size'
@@ -68,12 +69,20 @@ function conversations(db, create) {
     try {
       const id = create(t.folder, end.provider, ('Fork · ' + t.title).slice(0, 120))
       const insert = db.prepare("INSERT INTO turns VALUES(?,?,0,?,?,?,?,0,'',?,?)")
+      const start =
+        db
+          .prepare(
+            'SELECT rowid AS seq FROM turns WHERE id=(SELECT turn FROM context_starts WHERE thread=?)'
+          )
+          .get(t.id)?.seq ?? 0
+      let before
       for (const row of db
         .prepare(
-          "SELECT * FROM turns WHERE thread=? AND rowid<=? AND task=0 AND finished IS NOT NULL AND step IN ('Done','Imported') ORDER BY rowid"
+          "SELECT rowid AS seq,* FROM turns WHERE thread=? AND rowid<=? AND task=0 AND finished IS NOT NULL AND step IN ('Done','Imported') ORDER BY rowid"
         )
         .iterate(t.id, end.seq)) {
         const copy = randomUUID()
+        if (row.seq <= start) before = copy
         insert.run(copy, id, row.provider, row.prompt, row.text, row.step, row.started, row.finished)
         db.prepare('INSERT INTO turn_profiles SELECT ?,profile FROM turn_profiles WHERE id=?').run(
           copy,
@@ -88,9 +97,10 @@ function conversations(db, create) {
         )
         db.prepare('INSERT INTO copied_turns VALUES(?)').run(copy)
         db.prepare(
-          'INSERT INTO private_turns SELECT ? WHERE EXISTS(SELECT 1 FROM private_turns WHERE id=?)'
+          'INSERT INTO isolated_turns SELECT ? WHERE EXISTS(SELECT 1 FROM isolated_turns WHERE id=?)'
         ).run(copy, row.id)
       }
+      if (before) db.prepare('INSERT INTO context_starts VALUES(?,?)').run(id, before)
       db.prepare('INSERT INTO thread_meta(thread,parent,origin) VALUES(?,?,?)').run(id, t.id, turn)
       db.exec('COMMIT')
       return id
