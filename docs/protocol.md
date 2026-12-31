@@ -9,7 +9,7 @@ One local Node runtime owns all state. The browser and the Electron window are e
 ## Transport
 
 - `server/runtime.cjs` exports `createRuntime({ root, demo, ui })` returning `{ call(module, action, payload), subscribe(listener), mount(req, res), close() }`. It never requires `electron`.
-- `server/http.cjs` serves the built UI and one WebSocket at `/ws`.
+- `server/http.cjs` serves the built UI and one WebSocket at `/ws`. A window that shows a [remote desktop](#remote-desktops) opens another one for it.
 - `GET /media?thread=&path=` returns a local picture, video or sound that a message points to, with ranges. It needs the session cookie, refuses requests from other origins, takes its type from the extension of the real file and answers 404 for anything else. `electron/media.cjs` resolves the path. `GET /media?server=&path=` returns the same kinds of file from a connected server over SFTP, regular files only.
 - Request frame `{ id, module, action, payload }`. Reply `{ id, ok, value }` or `{ id, ok: false, error, detail? }`. Push frames have `event` and no `id`.
 - Loopback only. Check Host and Origin on every request and upgrade. A launch token in the URL is exchanged for an HttpOnly SameSite=Strict cookie and removed from the address bar.
@@ -99,6 +99,8 @@ List rows add `status: 'idle'|'working'|'waiting'|'failed'`, `settled`, `unread`
 
 `call('providers', 'catalog')` returns one row per provider: `{ index, name, installed, version, path, auth: 'ready'|'signin'|'unknown', default: string, models: [{ id, label, efforts: [], effort }], error }`. Rows also carry setup hints (install, login, command), optional unsupported reasons and optional launchModes. Refresh probes installed executables again. Profiles accept a launchMode only from the registry allowlist. Executable selection still requires a runtime pick or detection token.
 
+`call('providers', 'updates', { op })` returns `{ enabled, checking, rows: [{ provider, current, latest, behind, canUpdate, command, state }] }`. `state` is null or `{ phase: 'queued'|'waiting'|'installing'|'done'|'failed', active, replies, error }`. `list` returns what is known. `check` looks again when the last look is over an hour old, or always with `force`, unless checks are off. `start` and `cancel` take a `provider`, and `automatic` turns checks on or off with `value`. A client never sends a command or a version. Every change is pushed as `{ event: 'provider-updates', value }` with the same shape. See [Updates](providers.md#updates).
+
 Provider IDs are append-only indexes into `electron/providers/names.json`. Codex, Claude and OpenCode retain 0, 1 and 2. Older provider and preset arrays gain missing defaults on read. An index can represent an unavailable adapter. Catalog availability and session capabilities are separate.
 
 `electron/providers/{codex,claude,opencode,acp,pi}.cjs` export `start(options, sink)` returning `{ send, steer, interrupt, respond, close }`. A session stays alive between turns and closes after an idle period. `sink` receives items, deltas, requests, usage, limits and completion in the shapes above.
@@ -107,7 +109,34 @@ Provider IDs are append-only indexes into `electron/providers/names.json`. Codex
 
 `electron/agent/index.cjs` exports `createAgentTools({ root, servers, databases, ask })` returning `{ handle(req, res), endpoint(thread, turn), grants(action, payload), close() }`. It is an MCP server over streamable HTTP mounted at `/mcp/`, with a bearer token per thread run.
 
-- Tools: `list_resources`, `db_schema`, `db_query`, `db_execute`, `ssh_run`, `ssh_read_file`, `ssh_list_files`, `terminal_run`, `terminal_read`, `terminal_input`. The terminal ones type in a shell the person can see. See [Servers](servers.md#chat-beside-a-server).
+- Tools: `list_resources`, `db_schema`, `db_query`, `db_execute`, `ssh_run`, `ssh_read_file`, `ssh_list_files`, `terminal_run`, `terminal_read`, `terminal_input`, `desktop_screenshot`, `desktop_click`, `desktop_drag`, `desktop_type`, `desktop_key`, `desktop_scroll`. The terminal ones type in a shell the person can see. See [Servers](servers.md#chat-beside-a-server). On SFTP and FTP servers only `ssh_read_file` and `ssh_list_files` work. The desktop ones work on [remote desktops](servers.md#chat-beside-a-remote-desktop), where nothing else does. They answer with a text and an `image` block.
 - A grant is `{ thread, kind, resource, level: 'read'|'write', expires }`. Every call checks thread, resource, level, expiry and that the connection is unchanged.
 - Without a grant, the tool raises an approval in the thread with Once, For this chat (1 hour) and Deny. The agent waits for the answer.
 - `call('grants', 'list' | 'set' | 'revoke', ...)` manages them from the UI. Revoking cancels work in flight.
+
+## Remote desktops
+
+`/desktop?server=<id>` is a WebSocket with the cookie and Origin checks of `/ws`. It works while that server is connected and closes with 4004 otherwise. It does not count as a window. Any number of windows can follow the same desktop.
+
+From the runtime, text is JSON:
+
+| Message                       | Meaning                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `{ size: { width, height } }` | The picture has this size from now on and starts empty.                     |
+| `{ cursor }`                  | `'default'`, `'hidden'` or `{ image, x, y }`, a data URL with its hot spot. |
+| `{ clipboard }`               | Text copied on the server. Only the window used last gets it.               |
+| `{ ended }`                   | The session is over, with the reason of the server or an empty text.        |
+
+Binary messages start with a byte that tells what they are. Numbers are little endian.
+
+- 1, a picture: a zero, the number of areas (uint16), then x, y, width and height of each (uint16) and their RGBA pixels in the same order. The next one comes after `{ next: true }`. Until then changes add up, so a slow window skips pictures.
+- 2, sound: the number of channels (uint8), two zeros, the sample rate (uint32) and signed 16-bit samples. Only the window used last gets it.
+
+To the runtime, all JSON:
+
+- `{ next: true }` asks for the next picture.
+- `{ size: { width, height, scale } }` asks the server for another size, in pixels and percent.
+- `{ input: [...] }` carries up to 256 events: `['key', scancode, down]`, `['move', x, y]`, `['button', 0-4, down]`, `['wheel', vertical, amount, deltaMode]`, `['locks', bits]` (scroll 1, num 2, caps 4, kana 8) and `['release']`, which lets go of everything. Invalid ones are ignored.
+- `{ paste: text }` puts text in the clipboard of the server. Later input waits until the server has it.
+
+The row of a desktop in `call('servers', 'list')` has `chats: [{ thread, state, spot }]`, the chats whose current reply touches it. `state` is `asking`, `looking`, `using` or `stopped`, and `spot` is the pixel of the desktop it acts on, or null. A `servers` push tells about changes. A key, a button or the wheel from any window stops a chat in `using`, and `call('servers', 'takeover', { id })` stops all of them. A stopped chat stays so until its reply ends.

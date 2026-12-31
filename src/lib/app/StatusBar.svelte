@@ -2,6 +2,7 @@
   import Settings from '@lucide/svelte/icons/settings'
   import Clock from '@lucide/svelte/icons/calendar-clock'
   import Chart from '@lucide/svelte/icons/chart-no-axes-column'
+  import Update from '@lucide/svelte/icons/circle-arrow-up'
   import { Popover, Skeleton, Spinner, Tip } from '$lib/ui'
   import { fade } from '$lib/ui/motion'
   import { preferences } from '$lib/settings/preferences.svelte'
@@ -43,6 +44,18 @@
       >
     {/snippet}
   </Tip>
+  {#if app.outdated.length}
+    {@const names = app.outdated.map((row) => providerNames[row.provider]).join(', ')}
+    <button
+      transition:fade
+      class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-1.5 hover:bg-accent hover:text-foreground"
+      title="New version of {names}"
+      onclick={() => (app.settingsPage = 'providers')}
+      >{#if app.outdated.some((row) => row.state?.active)}<Spinner />Updating{:else}<Update
+          class="size-3.5"
+        />{app.outdated.length === 1 ? 'Update' : app.outdated.length + ' updates'}{/if}</button
+    >
+  {/if}
   <Tip text="Scheduled tasks and archive" side="top">
     {#snippet children({ props })}
       <button

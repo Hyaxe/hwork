@@ -5,17 +5,19 @@
   import Key from '@lucide/svelte/icons/key-round'
   import Pencil from '@lucide/svelte/icons/pencil'
   import Split from '@lucide/svelte/icons/columns-2'
-  import Terminal from '@lucide/svelte/icons/square-terminal'
   import Trash from '@lucide/svelte/icons/trash-2'
   import Tunnel from '@lucide/svelte/icons/waypoints'
   import Unplug from '@lucide/svelte/icons/unplug'
   import type { ContextMenu, DropdownMenu } from '$lib/ui'
+  import { hasShell, protocols } from './protocols'
   import { servers } from './state.svelte'
   import type { Server } from './types'
 
   let { server, kit }: { server: Server; kit: typeof ContextMenu | typeof DropdownMenu } = $props()
   const Item = $derived(kit.Item as typeof ContextMenu.Item)
   const Separator = $derived(kit.Separator)
+  const kind = $derived(protocols[server.protocol])
+  const shell = $derived(hasShell(server))
 
   async function reveal(what: 'files' | 'tunnels') {
     if (!(await servers.openServer(server.id))) return
@@ -27,15 +29,17 @@
 </script>
 
 <Item onSelect={() => void servers.launch(server.id)}
-  ><Terminal />{server.connected ? 'New terminal' : 'Connect'}</Item
+  ><kind.icon />{server.connected ? kind.again : kind.connect}</Item
 >
-{#if servers.tab?.kind === 'terminal'}
+{#if shell && servers.tab?.kind === 'terminal'}
   <Item onSelect={() => void servers.split('right', server.id)}
     ><Split />Open beside current terminal</Item
   >
 {/if}
-<Item onSelect={() => void reveal('files')}><Files />Files</Item>
-<Item onSelect={() => void reveal('tunnels')}><Tunnel />Tunnels</Item>
+{#if shell}
+  <Item onSelect={() => void reveal('files')}><Files />Files</Item>
+  <Item onSelect={() => void reveal('tunnels')}><Tunnel />Tunnels</Item>
+{/if}
 <Separator />
 <Item onSelect={() => servers.copyAddress(server)}><Copy />Copy address</Item>
 <Item onSelect={() => servers.editProfile(server.id)}><Pencil />Edit</Item>

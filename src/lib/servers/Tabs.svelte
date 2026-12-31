@@ -2,6 +2,8 @@
   import Bot from '@lucide/svelte/icons/bot'
   import CopyX from '@lucide/svelte/icons/copy-x'
   import FileText from '@lucide/svelte/icons/file-text'
+  import Files from '@lucide/svelte/icons/hard-drive'
+  import Monitor from '@lucide/svelte/icons/monitor'
   import Plus from '@lucide/svelte/icons/plus'
   import Terminal from '@lucide/svelte/icons/square-terminal'
   import X from '@lucide/svelte/icons/x'
@@ -9,12 +11,42 @@
   import { fade, flip, slide } from '$lib/ui/motion'
   import EnvTag from './EnvTag.svelte'
   import { basename, formatAddress } from './address'
+  import { hasShell, protocols } from './protocols'
   import { leaves, servers } from './state.svelte'
   import type { Tab } from './types'
 
   let dragged = $state('')
+  const byUse = $derived(
+    [...servers.visible].sort(
+      (a, b) =>
+        Number(b.id === servers.current?.id) - Number(a.id === servers.current?.id) ||
+        Number(b.connected) - Number(a.connected) ||
+        a.name.localeCompare(b.name)
+    )
+  )
+  const openers = $derived(
+    [
+      { title: 'New terminal on', rows: byUse.filter(hasShell) },
+      { title: 'Files and desktops', rows: byUse.filter((server) => !hasShell(server)) }
+    ].filter((group) => group.rows.length)
+  )
   const views = $derived.by(() =>
     servers.tabs.map((tab) => {
+      if (tab.kind === 'files' || tab.kind === 'desktop') {
+        const server = servers.find(tab.server)
+        const link = servers.links.get(tab.server)
+        return {
+          tab,
+          name: server?.name ?? 'Server',
+          hint: server ? formatAddress(server) : '',
+          environment:
+            server?.environment === 'production' ? ('production' as const) : ('none' as const),
+          state: link?.phase ?? (server?.connected ? 'live' : 'closed'),
+          panes: 1,
+          dirty: false,
+          driven: !!server?.chats.some((chat) => chat.state !== 'stopped')
+        }
+      }
       if (tab.kind === 'file') {
         const server = servers.find(tab.server)
         return {
@@ -74,7 +106,7 @@
   <div
     class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
     role="tablist"
-    aria-label="Open terminals and files"
+    aria-label="Open terminals, files and desktops"
     data-server-tabs
     tabindex="-1"
     onwheel={(event) => (event.currentTarget.scrollLeft += event.deltaY)}
@@ -119,6 +151,12 @@
               >
                 {#if state === 'file'}<FileText class="size-3.5 text-muted-foreground" />
                 {:else if state === 'connecting'}<Spinner />
+                {:else if tab.kind === 'files'}<Files
+                    class="size-3.5 {state === 'live' ? 'text-positive' : 'text-faint'}"
+                  />
+                {:else if tab.kind === 'desktop'}<Monitor
+                    class="size-3.5 {state === 'live' ? 'text-positive' : 'text-faint'}"
+                  />
                 {:else}<Terminal
                     class="size-3.5 {state === 'live' ? 'text-positive' : 'text-faint'}"
                   />{/if}
@@ -128,12 +166,12 @@
                     class="text-faint tabular"
                     title="{panes} terminals">×{panes}</span
                   >{/if}
-                {#if driven}<span
-                    transition:fade
-                    title="A chat types here"
-                    class="text-muted-foreground"
-                    ><Bot class="size-3.5" aria-label="A chat types here" /></span
-                  >{/if}
+                {#if driven}
+                  {@const use = tab.kind === 'desktop' ? 'A chat is here' : 'A chat types here'}
+                  <span transition:fade title={use} class="text-muted-foreground"
+                    ><Bot class="size-3.5" aria-label={use} /></span
+                  >
+                {/if}
                 <EnvTag {environment} />
                 {#if state === 'ended'}<span in:fade class="font-normal text-faint">ended</span>
                 {:else if state === 'failed'}<span in:fade class="font-normal text-destructive"
@@ -189,20 +227,23 @@
             {...props}
             variant="ghost"
             size="icon-sm"
-            aria-label="New terminal"
-            title="New terminal"><Plus /></Button
+            aria-label="Open a server"
+            title="Open a server"><Plus /></Button
           >
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="start" class="max-h-96 w-64">
-        <DropdownMenu.Label>New terminal on</DropdownMenu.Label>
-        {#each [...servers.visible].sort((a, b) => Number(b.id === servers.current?.id) - Number(a.id === servers.current?.id) || Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name)) as server (server.id)}
-          <DropdownMenu.Item onSelect={() => void servers.launch(server.id)}>
-            <Terminal class={server.connected ? 'text-positive!' : ''} /><span class="truncate"
-              >{server.name}</span
-            >
-            <EnvTag environment={server.environment} class="ml-auto" />
-          </DropdownMenu.Item>
+        {#each openers as group (group.title)}
+          <DropdownMenu.Label>{group.title}</DropdownMenu.Label>
+          {#each group.rows as server (server.id)}
+            {@const Icon = protocols[server.protocol].icon}
+            <DropdownMenu.Item onSelect={() => void servers.launch(server.id)}>
+              <Icon class={server.connected ? 'text-positive!' : ''} /><span class="truncate"
+                >{server.name}</span
+              >
+              <EnvTag environment={server.environment} class="ml-auto" />
+            </DropdownMenu.Item>
+          {/each}
         {/each}
       </DropdownMenu.Content>
     </DropdownMenu.Root>

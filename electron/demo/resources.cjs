@@ -1,5 +1,7 @@
 const { DatabaseSync } = require('node:sqlite')
 const { startDemoServer } = require('./ssh.cjs')
+const { startDemoFtp } = require('./ftp.cjs')
+const { startDemoDesktop } = require('./desktop.cjs')
 function seed(file, offset) {
   const db = new DatabaseSync(file)
   try {
@@ -73,7 +75,9 @@ async function seedResources({ root, servers, databases }) {
     path = require('node:path')
   const marker = path.join(root, 'demo-resources.json')
   const previous = fs.existsSync(marker) ? JSON.parse(fs.readFileSync(marker, 'utf8')) : {}
-  const demo = await startDemoServer()
+  const running = [await startDemoServer()]
+  const [demo] = running
+  const close = () => Promise.all(running.map((service) => service.close()))
   try {
     const server = await servers.seed(
       {
@@ -91,6 +95,25 @@ async function seedResources({ root, servers, databases }) {
       previous.server
     )
     await servers('connect', { id: server.id })
+    const others = []
+    async function other(fields, service) {
+      const { host, port, username, password, fingerprint = null } = service
+      const row = await servers.seed(
+        { host, port, username, auth: 'password', folder: 'Orbit', ...fields },
+        password,
+        fingerprint,
+        previous.others?.[others.length]
+      )
+      others.push(row.id)
+    }
+    await other({ name: 'Orbit Backups', protocol: 'sftp', environment: 'none' }, demo)
+    running.push(await startDemoFtp())
+    await other(
+      { name: 'Orbit Media', protocol: 'ftp', security: 'none', environment: 'staging' },
+      running.at(-1)
+    )
+    running.push(await startDemoDesktop())
+    await other({ name: 'Orbit Desktop', protocol: 'rdp', environment: 'dev' }, running.at(-1))
     const profiles = []
     for (const [name, offset] of [
       ['Orbit Commerce', 0],
@@ -168,15 +191,15 @@ async function seedResources({ root, servers, databases }) {
     }
     fs.writeFileSync(
       marker,
-      JSON.stringify({ server: server.id, databases: profiles.map((p) => p.id) })
+      JSON.stringify({ server: server.id, others, databases: profiles.map((p) => p.id) })
     )
     return {
       server: (await servers('list')).find((row) => row.id === server.id),
       databases: profiles,
-      close: demo.close
+      close
     }
   } catch (error) {
-    await demo.close()
+    await close()
     throw error
   }
 }

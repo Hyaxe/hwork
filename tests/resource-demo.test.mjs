@@ -210,7 +210,7 @@ test(
     const call = async (name, args, ep) =>
       (await (await post('tools/call', { name, arguments: args }, ep)).json()).result
     assert.equal((await fetch(endpoint.url)).status, 401)
-    assert.equal((await (await post('tools/list')).json()).result.tools.length, 10)
+    assert.equal((await (await post('tools/list')).json()).result.tools.length, 16)
     const found = (await call('list_resources', {})).content[0].text
     assert.match(found, /Orbit Commerce/)
     assert.doesNotMatch(found, /Orbit Edge|Orbit Fulfillment/)

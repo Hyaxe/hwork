@@ -75,7 +75,10 @@ async function textFile(sftp, key, logs) {
   if (!length) return ''
   const data = []
   let size = 0
-  for await (const chunk of sftp.createReadStream(file, { start, end: start + length - 1 })) {
+  const stream = sftp.createReadStream(file, { start, end: start + length - 1 })
+  // It closes its handle after the last byte. Losing the connection by then is no reason to crash.
+  stream.on('error', () => {})
+  for await (const chunk of stream) {
     if (size + chunk.length > limit) throw new Error('File exceeds the preview limit.')
     data.push(chunk)
     size += chunk.length

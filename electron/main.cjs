@@ -82,7 +82,10 @@ async function openWindow() {
   win.webContents.session.setPermissionRequestHandler((wc, permission, reply) =>
     reply(
       wc === win.webContents &&
-        ['notifications', 'clipboard-sanitized-write'].includes(permission) &&
+        // The last two are for a remote desktop in full screen.
+        ['notifications', 'clipboard-sanitized-write', 'fullscreen', 'keyboardLock'].includes(
+          permission
+        ) &&
         URL.parse(wc.getURL())?.origin === owner.origin
     )
   )

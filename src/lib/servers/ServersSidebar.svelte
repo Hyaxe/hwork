@@ -8,13 +8,13 @@
   import Search from '@lucide/svelte/icons/search'
   import ServerIcon from '@lucide/svelte/icons/server'
   import Shield from '@lucide/svelte/icons/shield-check'
-  import Terminal from '@lucide/svelte/icons/square-terminal'
   import { Button, ContextMenu, DropdownMenu, Empty, Skeleton, Spinner, Tip } from '$lib/ui'
   import { fade, flip, slide, time } from '$lib/ui/motion'
   import X from '@lucide/svelte/icons/x'
   import EnvTag from './EnvTag.svelte'
   import ServerMenu from './ServerMenu.svelte'
   import { formatAddress, parseAddress } from './address'
+  import { hasShell, protocols } from './protocols'
   import { servers } from './state.svelte'
   import type { Auth, Server } from './types'
 
@@ -48,6 +48,15 @@
     return loose.length ? [...folders, { folder: '', rows: loose }] : folders
   })
   const methods = $derived.by(() => {
+    const kind = address?.protocol ?? 'ssh'
+    if (kind === 'ftp' || kind === 'rdp')
+      return [
+        {
+          auth: 'password' as Auth,
+          label: kind === 'rdp' ? 'Connect to the desktop' : 'Connect to files',
+          icon: protocols[kind].icon
+        }
+      ]
     const all: { auth: Auth; label: string; icon: typeof Lock }[] = [
       { auth: 'password', label: 'Connect with password', icon: Lock },
       { auth: 'key', label: 'Connect with a key file', icon: KeyRound },
@@ -189,6 +198,8 @@
           <div transition:slide>
             {#each group.rows as server (server.id)}
               {@const busy = servers.connecting(server.id)}
+              {@const kind = protocols[server.protocol]}
+
               <div animate:flip transition:slide={{ duration: query ? 0 : time.base }}>
                 <ContextMenu.Root>
                   <ContextMenu.Trigger
@@ -212,7 +223,9 @@
                       onkeydown={move}
                     >
                       {#if busy}<Spinner class="size-4" />
-                      {:else}<ServerIcon
+                      {:else}{@const Icon = hasShell(server)
+                          ? ServerIcon
+                          : protocols[server.protocol].icon}<Icon
                           class="size-4 {server.connected ? 'text-positive' : 'text-faint'}"
                         />{/if}
                       <span
@@ -225,22 +238,22 @@
                         class="flex w-5 shrink-0 justify-end text-xs text-muted-foreground tabular group-focus-within/row:opacity-0 group-hover/row:opacity-0"
                       >
                         {#if server.connected}<span transition:fade class="sr-only"
-                            >Connected, terminals:</span
-                          >{server.terminals.length}{/if}
+                            >Connected{hasShell(server) ? ', terminals:' : ''}</span
+                          >{hasShell(server) ? server.terminals.length : ''}{/if}
                       </span>
                     </button>
                     <div
                       class="absolute right-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
                     >
-                      <Tip text={server.connected ? 'New terminal' : 'Connect'}>
+                      <Tip text={server.connected ? kind.again : kind.connect}>
                         {#snippet children({ props })}
                           <Button
                             {...props}
                             variant="ghost"
                             size="icon-xs"
-                            aria-label={(server.connected ? 'New terminal on ' : 'Connect to ') +
+                            aria-label={(server.connected ? kind.again + ' on ' : 'Connect to ') +
                               server.name}
-                            onclick={() => void servers.launch(server.id)}><Terminal /></Button
+                            onclick={() => void servers.launch(server.id)}><kind.icon /></Button
                           >
                         {/snippet}
                       </Tip>
@@ -257,7 +270,8 @@
       {:else}
         {#if query && !address}
           <p in:fade class="px-2 py-2 text-sm text-muted-foreground">
-            No server matches. Type user@host to connect to a new one.
+            No server matches. Type user@host to connect to a new one, with ftp:// or rdp:// before it
+            for those.
           </p>
         {:else if !query}
           <Empty icon={ServerIcon} title="No servers yet">

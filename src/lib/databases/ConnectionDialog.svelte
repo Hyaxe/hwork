@@ -140,8 +140,9 @@
   const folders = $derived([...new Set(databases.profiles.map((p) => p.folder).filter(Boolean))].sort())
 
   onMount(() => {
-    call<{ id: string; name: string }[]>('servers', 'list').then(
-      (list) => (servers = list.map((s) => ({ id: s.id, name: s.name }))),
+    call<{ id: string; name: string; protocol: string }[]>('servers', 'list').then(
+      (list) =>
+        (servers = list.filter((s) => s.protocol === 'ssh').map((s) => ({ id: s.id, name: s.name }))),
       () => {}
     )
   })

@@ -118,6 +118,8 @@ async function startServer({ root, port = 0, dev = false, staticRoot, ...options
         if (!valid(req) || req.headers.origin !== origin || !signed(req))
           return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
         if (req.url === '/ws' && runtime) return sockets.upgrade(req, socket, head, runtime)
+        const desktop = /^\/desktop\?server=([\w-]{1,80})$/.exec(req.url)
+        if (desktop && runtime) return sockets.desktop(req, socket, head, runtime, desktop[1])
         if (dev && ['vite-hmr', 'vite-ping'].includes(req.headers['sec-websocket-protocol']))
           return hmr.emit('upgrade', req, socket, head)
         socket.destroy()

@@ -1,12 +1,13 @@
 <script lang="ts">
   import Copy from '@lucide/svelte/icons/copy'
   import More from '@lucide/svelte/icons/ellipsis'
-  import Terminal from '@lucide/svelte/icons/square-terminal'
   import { Button, DropdownMenu, Tip } from '$lib/ui'
   import { fade, flip, slide } from '$lib/ui/motion'
   import EnvTag from './EnvTag.svelte'
   import ServerMenu from './ServerMenu.svelte'
+  import Link from './Link.svelte'
   import { formatAddress } from './address'
+  import { encryption, hasShell, protocols } from './protocols'
   import { servers } from './state.svelte'
   import type { Server } from './types'
 
@@ -16,6 +17,15 @@
     key: 'Private key, chosen when connecting',
     password: 'Password'
   }
+  const kind = $derived(protocols[server.protocol])
+
+  const certified = $derived(server.protocol === 'ftp' || server.protocol === 'rdp')
+  const status = $derived.by(() => {
+    if (!server.connected) return 'Not connected'
+    if (!hasShell(server)) return 'Connected'
+    const count = server.terminals.length
+    return `Connected, ${count} ${count === 1 ? 'terminal' : 'terminals'}`
+  })
   const jump = $derived(server.jumpId ? servers.find(server.jumpId) : undefined)
 </script>
 
@@ -38,8 +48,10 @@
       >
     </div>
     <div class="mt-5 flex items-center gap-2">
-      <Button onclick={() => void servers.launch(server.id)}
-        ><Terminal />{server.connected ? 'New terminal' : 'Connect'}</Button
+      <Button
+        disabled={servers.links.get(server.id)?.phase === 'connecting'}
+        onclick={() => void servers.launch(server.id)}
+        ><kind.icon />{server.connected ? kind.again : kind.connect}</Button
       >
       <Button variant="outline" onclick={() => servers.editProfile(server.id)}>Edit</Button>
       <DropdownMenu.Root>
@@ -57,15 +69,26 @@
       </DropdownMenu.Root>
     </div>
 
+    {#if !server.connected && servers.links.has(server.id)}
+      <div transition:slide class="mt-6"><Link {server} /></div>
+    {/if}
+
     <dl
       class="mt-8 grid grid-cols-[8rem_minmax(0,1fr)] gap-y-2.5 border-t pt-5 text-sm [&_dt]:text-muted-foreground"
     >
       <dt>Status</dt>
       <dd class={server.connected ? 'text-positive' : ''}>
-        {server.connected
-          ? `Connected, ${server.terminals.length} ${server.terminals.length === 1 ? 'terminal' : 'terminals'}`
-          : 'Not connected'}
+        {status}
       </dd>
+      <dt>Type</dt>
+      <dd>{kind.label}</dd>
+      {#if server.security}<dt>Encryption</dt>
+        <dd class={server.security === 'none' ? 'text-waiting' : ''}>
+          {encryption[server.security]}{#if server.security === 'none'}<span
+              class="block text-muted-foreground"
+              >Anyone on the way can read the password and the files.</span
+            >{/if}
+        </dd>{/if}
       <dt>Signs in with</dt>
       <dd>{server.keyPath || methods[server.auth]}</dd>
       {#if jump}<dt transition:fade>Goes through</dt>
@@ -74,13 +97,21 @@
         <dd transition:fade>{server.folder}</dd>{/if}
       {#if server.tags.length}<dt transition:fade>Tags</dt>
         <dd transition:fade>{server.tags.join(', ')}</dd>{/if}
-      <dt>Server key</dt>
-      {#if server.fingerprint}
+      {#if server.security !== 'none'}
+        <dt>{certified ? 'Certificate' : 'Server key'}</dt>
+      {/if}
+      {#if server.security === 'none'}
+        <!-- Nothing to check without encryption. -->
+      {:else if server.fingerprint}
         <dd in:fade>
           Trusted
           <span class="mt-0.5 block font-mono text-xs break-all text-muted-foreground select-text"
             >{server.fingerprint}</span
           >
+        </dd>
+      {:else if certified}
+        <dd in:fade class="text-muted-foreground">
+          Checked on every connection. hwork asks when no known authority vouches for it.
         </dd>
       {:else}
         <dd in:fade class="text-muted-foreground">

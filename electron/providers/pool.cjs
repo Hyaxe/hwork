@@ -1,10 +1,12 @@
 ﻿const { verifySession, validId } = require('../sessions.cjs')
 
-const { definitions } = require('./registry.cjs')
+const { randomUUID } = require('node:crypto')
+const { definitions, names } = require('./registry.cjs')
 const { createMeter } = require('../analytics.cjs')
 const { redactor } = require('./redact.cjs')
 const { ProviderError } = require('./errors.cjs')
-function pool(host) {
+/** `gate` returns a promise while the CLI of a provider is being replaced. */
+function pool(host, gate) {
   const idle = new Map()
   function drop(thread) {
     const entry = idle.get(thread)
@@ -13,6 +15,9 @@ function pool(host) {
     idle.delete(thread)
     entry.driver?.close()
     entry.relay?.close()
+  }
+  function release(index) {
+    for (const [id, entry] of idle) if (entry.index === index) drop(id)
   }
   function run(o, emit) {
     const { session, thread, index, turn } = o
@@ -50,7 +55,7 @@ function pool(host) {
       entry = null
     }
     if (!entry)
-      entry = { key, relay: proxy ? require('./relay.cjs').relay(host.agent, o.access) : null }
+      entry = { key, index, relay: proxy ? require('./relay.cjs').relay(host.agent, o.access) : null }
     entry.relay?.set(endpoint)
     clearTimeout(entry.timer)
     if (session) idle.delete(thread)
@@ -101,6 +106,21 @@ function pool(host) {
     if (entry.id) entry.emit({ event: 'session', id: entry.id })
     async function dispatch() {
       if (!driver) {
+        const updating = gate?.(index)
+        if (updating) {
+          emit({
+            event: 'item',
+            item: {
+              id: randomUUID(),
+              kind: 'notice',
+              level: 'info',
+              text: 'Waiting for the update of ' + names[index] + ' to finish.',
+              status: 'done'
+            }
+          })
+          await updating
+          if (done) return
+        }
         const connection = entry.relay
           ? await entry.relay.ready
           : endpoint && { url: endpoint.url, headers: endpoint.headers }
@@ -143,6 +163,8 @@ function pool(host) {
   return {
     run,
     drop,
+    /** Closes the idle sessions of one provider, so that nothing keeps its CLI open. */
+    release,
     close() {
       for (const id of idle.keys()) drop(id)
     }

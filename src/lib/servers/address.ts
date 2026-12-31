@@ -1,17 +1,35 @@
-import type { Auth, Draft } from './types'
+import type { Auth, Draft, Protocol, Security } from './types'
 
-export type Address = { username: string; host: string; port: number }
+export type Address = {
+  username: string
+  host: string
+  port: number
+  /** Only when the address names another protocol than SSH. */
+  protocol?: Protocol
+  security?: Security | null
+}
+const schemes: Record<string, { port: number; protocol?: Protocol; security?: Security }> = {
+  ssh: { port: 22 },
+  sftp: { port: 22, protocol: 'sftp' },
+  ftp: { port: 21, protocol: 'ftp', security: 'explicit' },
+  ftps: { port: 990, protocol: 'ftp', security: 'implicit' },
+  rdp: { port: 3389, protocol: 'rdp' }
+}
 const hostPattern = /^[a-z0-9:][a-z0-9.:-]{0,252}$/i
 const userPattern = /^[\w@.-]{1,128}$/
 
-/** Reads user@host, user@host:port, ssh://user@host:port and user@[ipv6]:port. */
+/** Reads user@host, user@host:port, user@[ipv6]:port and the same after ssh, sftp, ftp, ftps or rdp://. */
 export function parseAddress(value: string): Address | null {
-  const match = /^(?:ssh:\/\/)?([^\s@]+)@(\[[^\]\s]+\]|[^\s:/]+)(?::(\d{1,5}))?\/?$/i.exec(value.trim())
+  const match =
+    /^(?:(ssh|sftp|ftps?|rdp):\/\/)?([^\s@]+)@(\[[^\]\s]+\]|[^\s:/]+)(?::(\d{1,5}))?\/?$/i.exec(
+      value.trim()
+    )
   if (!match) return null
-  const host = match[2].replace(/^\[|\]$/g, '')
-  const port = Number(match[3] ?? 22)
-  if (!hostPattern.test(host) || !userPattern.test(match[1]) || port < 1 || port > 65535) return null
-  return { username: match[1], host, port }
+  const { port: usual, ...kind } = schemes[(match[1] ?? 'ssh').toLowerCase()]
+  const host = match[3].replace(/^\[|\]$/g, '')
+  const port = Number(match[4] ?? usual)
+  if (!hostPattern.test(host) || !userPattern.test(match[2]) || port < 1 || port > 65535) return null
+  return { username: match[2], host, port, ...kind }
 }
 
 export type Command = Partial<Address> & { auth?: Auth; keyPath?: string; jump?: string }
@@ -59,6 +77,7 @@ export function parseCommand(line: string): Command | null {
   if (address) {
     result.username = address.username
     result.host = address.host
+    if (address.protocol) Object.assign(result, address)
     if (/:\d+\/?$/.test(target)) result.port ??= address.port
   } else if (hostPattern.test(target)) result.host = target
   else return null
@@ -70,11 +89,16 @@ export function parseCommand(line: string): Command | null {
   return result
 }
 
-export const formatAddress = (row: Address) =>
-  row.username + '@' + row.host + (row.port === 22 ? '' : ':' + row.port)
+export function formatAddress(row: Address) {
+  const usual = { ssh: 22, sftp: 22, ftp: row.security === 'implicit' ? 990 : 21, rdp: 3389 }
+  const hidden = row.port === usual[row.protocol ?? 'ssh']
+  return row.username + '@' + row.host + (hidden ? '' : ':' + row.port)
+}
 export function blank(): Draft {
   return {
     name: '',
+    protocol: 'ssh',
+    security: null,
     host: '',
     port: 22,
     username: '',

@@ -65,6 +65,7 @@ for (const file of [
   'SHADCN-LICENSE.txt',
   'LITELLM-LICENSE.txt',
   'FONT-LICENSES.txt',
+  'IRONRDP-LICENSE.txt',
   'vendor/antares/LICENSE',
   'vendor/antares/README.md'
 ]) {

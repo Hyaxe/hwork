@@ -130,6 +130,22 @@ function describeTool(item: ItemOf<'tool'>) {
       mono: true
     }
   }
+  const step = /(?:^|_)desktop_(screenshot|click|drag|type|key|scroll)$/.exec(item.name)?.[1]
+  if (step) {
+    const [now, done] = {
+      screenshot: ['Looking at the desktop', 'Looked at the desktop'],
+      click: ['Clicking', 'Clicked'],
+      drag: ['Dragging', 'Dragged'],
+      type: ['Typing', 'Typed'],
+      key: ['Pressing', 'Pressed'],
+      scroll: ['Scrolling', 'Scrolled']
+    }[step]!
+    return {
+      verb: running ? now : item.status === 'failed' ? 'Did not ' + step : done,
+      subject: pick('target', 'text', 'keys', 'direction').split('\n')[0],
+      mono: false
+    }
+  }
   const name = item.name.replace(/^mcp__\w+?__/, '').replaceAll('_', ' ')
   return {
     verb: (item.server ? item.server + ' ' : '') + name,

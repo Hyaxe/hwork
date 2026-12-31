@@ -14,15 +14,27 @@ function localKey(value) {
     throw Error('Choose an absolute local key path.')
   return path.normalize(absolute)
 }
+/** FTP and Remote Desktop accounts can be an email address or DOMAIN\user. */
+const anyUser = /^[^\p{Cc}\p{Cf}"]{1,128}$/u
 function profile(data) {
+  const protocol = validText(data.protocol || 'ssh', /^(ssh|sftp|ftp|rdp)$/, 'protocol')
+  const ssh = protocol === 'ssh' || protocol === 'sftp'
+  const auth = ssh
+    ? validText(data.auth, /^(agent|key|password)$/, 'authentication method')
+    : 'password'
   return {
     id: randomUUID(),
     name: validText(data.name, /^[^\p{Cc}\p{Cf}]{1,80}$/u, 'name'),
+    protocol,
+    security:
+      protocol === 'ftp'
+        ? validText(data.security || 'explicit', /^(explicit|implicit|none)$/, 'encryption')
+        : null,
     host: host(data.host),
     port: port(data.port),
-    username: validText(data.username, /^[a-zA-Z0-9_@.-]{1,128}$/, 'username'),
-    auth: validText(data.auth, /^(agent|key|password)$/, 'authentication method'),
-    keyPath: data.auth === 'key' ? localKey(data.keyPath) : null,
+    username: validText(data.username, ssh ? /^[a-zA-Z0-9_@.-]{1,128}$/ : anyUser, 'username'),
+    auth,
+    keyPath: auth === 'key' ? localKey(data.keyPath) : null,
     environment: validText(
       data.environment || 'none',
       /^(production|staging|dev|none)$/,
@@ -30,7 +42,9 @@ function profile(data) {
     ),
     folder: String(data.folder || '').slice(0, 100),
     tags: Array.isArray(data.tags) ? data.tags.slice(0, 30).map((t) => String(t).slice(0, 80)) : [],
-    jumpId: data.jumpId ? validText(data.jumpId, /^[a-f0-9-]{36}$/, 'jump host') : null,
+    // The data connections of FTP cannot follow it through a jump host.
+    jumpId:
+      data.jumpId && protocol !== 'ftp' ? validText(data.jumpId, /^[a-f0-9-]{36}$/, 'jump host') : null,
     fingerprint: null,
     forwards: []
   }

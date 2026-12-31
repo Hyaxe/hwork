@@ -1,9 +1,21 @@
 export type Environment = 'none' | 'production' | 'staging' | 'dev'
 export type Auth = 'agent' | 'key' | 'password'
+export type Protocol = 'ssh' | 'sftp' | 'ftp' | 'rdp'
+/** How FTP is encrypted. `explicit` asks for TLS on the normal port. */
+export type Security = 'explicit' | 'implicit' | 'none'
 export type Forward = { id: string; target: string; remotePort: number; localPort: number }
+/** What a chat does on a remote desktop, and the pixel it acts on. */
+export type DesktopChat = {
+  thread: string
+  state: 'asking' | 'using' | 'looking' | 'stopped'
+  spot: { x: number; y: number } | null
+}
 export type Server = {
   id: string
   name: string
+  protocol: Protocol
+  /** Only for FTP. */
+  security: Security | null
   host: string
   port: number
   username: string
@@ -18,12 +30,16 @@ export type Server = {
   sessionId: string | null
   /** `chat` is the thread that types in it. */
   terminals: { id: string; chat?: string }[]
+  /** Only on a remote desktop. */
+  chats: DesktopChat[]
   tunnels: Forward[]
   forwards: Forward[]
 }
 export type Draft = Pick<
   Server,
   | 'name'
+  | 'protocol'
+  | 'security'
   | 'host'
   | 'port'
   | 'username'
@@ -72,6 +88,10 @@ export type Split = {
 export type Layout = Leaf | Split
 export type TerminalTab = { id: string; kind: 'terminal'; layout: Layout; focus: string }
 export type FileTab = { id: string; kind: 'file'; server: string; path: string }
-export type Tab = TerminalTab | FileTab
+/** The folders of a server that has no terminal. */
+export type FilesTab = { id: string; kind: 'files'; server: string }
+/** The screen of a remote desktop. */
+export type DesktopTab = { id: string; kind: 'desktop'; server: string }
+export type Tab = TerminalTab | FileTab | FilesTab | DesktopTab
 
 export type Problem = { title: string; text: string; fix?: 'edit' | 'forget' | 'trust' }

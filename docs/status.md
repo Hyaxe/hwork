@@ -6,8 +6,8 @@ The default launch uses the Electron workspace. The earlier .NET application and
 
 Use Node 22.23 or newer on Windows and install dependencies with npm ci. Run each command to completion before starting the next. Set HWORK_TEST_CODEX_LOCAL=1 for the isolated [Codex driver check](providers.md) and HWORK_TEST_GIT_HTTPS=1 to include the local HTTPS test when Git and OpenSSL are available. Keep emulators, VMs and live accounts out of these checks.
 
-1. npm test uses a single test worker. The last run used three partitions and passed 242 tests with two opt-in checks skipped. Coverage includes provider sessions with streaming, approvals, steering, queues and images, secret redaction across split output, thread drafts, the local HTTP and WebSocket transport, local Git operations and worktrees, file editing, Windows ConPTY, SSH host-key pinning, SFTP, tunnels, SQLite, resource grants with expiry and revocation, scheduling, usage, archive recovery and synthetic H3 import.
-2. npm run check reported 0 errors and 67 warnings, mostly const-tag deprecations.
+1. npm test uses a single test worker. The last run used three partitions and passed 268 tests with two opt-in checks skipped. Coverage includes provider sessions with streaming, approvals, steering, queues and images, secret redaction across split output, thread drafts, the local HTTP and WebSocket transport, local Git operations and worktrees, file editing, Windows ConPTY, SSH host-key pinning, SFTP, tunnels, SQLite, resource grants with expiry and revocation, scheduling, usage, archive recovery and synthetic H3 import.
+2. npm run check reported 0 errors and 75 warnings, mostly const-tag deprecations.
 3. npm run build produced the static app. The generated SvelteKit root emits const-tag deprecation warnings.
 4. npm run smoke starts a hidden Electron window with a disposable seeded demo. It sends a prompt, checks the scripted reply, switches to Servers and Databases and returns to Threads. Renderer console errors fail the run. The capture is artifacts/live-runtime.png.
 
@@ -52,6 +52,10 @@ The interface uses Geist and code uses JetBrains Mono, both bundled. A profile t
 
 [Delegation](orchestration.md) between models was tested with synthetic providers over the real tool server and in the browser demo. No signed-in CLI has used it, so how well each model picks these tools is unknown.
 
+## Provider updates
+
+Updating a provider from Settings was tested with synthetic installers, including waiting for replies, cancelling, failures and holding new replies, and driven in the browser demo. On this computer the detection was checked against real npm installs of Codex and OpenCode and a native Claude, and `npm outdated` answered for both packages. No real CLI has been updated by hwork, and the version pages of Claude, Codex and Fx have not been contacted.
+
 ## Provider expansion
 
 Grok, Fx, Antigravity, Kiro, Pi and local ACP configurations have synthetic CLI coverage only. The disposable demo lists Grok, Antigravity and Kiro alongside the original three. Cursor and Muse remain unavailable because their H3 integrations require SDKs. Local registry entries require an installed agent and explicit launch arguments. Automatic registry installation, client terminals, agent-specific extensions, live sign-in, billing and actual permission enforcement remain unverified or unavailable. See [provider sessions](providers.md) for per-driver limits.
@@ -71,6 +75,18 @@ Pictures on a server were opened in headless Chrome or Edge over loopback SSH. R
 ## Server stats
 
 The live stats strip was exercised in headless Edge or Chrome with the demo, whose numbers are simulated, and with unit tests over loopback SSH. The sampling script itself ran under dash and bash on Windows, not on a real Linux server or BusyBox.
+
+## FTP, SFTP and Remote Desktop
+
+FTP ran against a loopback server written for the tests: browsing, editing, transfers, ranges, deletion around links, lost connections, a server with one seat, and explicit and implicit TLS with pinned, changed and mismatched certificates. No real FTP server was used, nor a certificate from a public authority. SFTP without a shell ran over loopback SSH.
+
+Remote Desktop ran inside the whole app, in a headless browser, against the example server of IronRDP on loopback: Network Level Authentication, a refused password, the certificate question, pictures, resizing, keys, pointer, wheel, text copied both ways and a lost connection. TLS without that authentication, sound arriving in the runtime and the client inside Electron were checked without the interface. Client and server come from the same project, so this says little about other servers. No Windows computer, xrdp, domain account or real session was used. A jump host was checked without the interface too. Full screen and two windows on one desktop were checked with the demo. Hearing the sound, the keys that only full screen passes on, and other keyboard layouts were not tried by hand. The demo draws its desktop without any server.
+
+## Chat beside a remote desktop
+
+The tools, their permissions, taking the desktop back, the end of a reply, a desktop that changed its size and saved pictures were tested with unit tests against the simulated desktop. The questions, the ring, the notice, the picture in a reply and Stop were exercised in a headless browser with the demo, whose model is scripted. The real client sent clicks, a drag, accented text, an emoji, a combination and the wheel to the example server of IronRDP on loopback, which logged each at the expected pixel or key.
+
+No signed-in model has used a desktop yet, so how well one finds its way, and how each CLI passes pictures on, is unknown. No real Windows session was used. Shortcuts on AZERTY and QWERTZ were only checked against tables.
 
 ## Chat beside a server
 

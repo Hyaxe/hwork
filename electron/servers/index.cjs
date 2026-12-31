@@ -5,17 +5,34 @@ const { randomUUID } = require('node:crypto')
 const { createVault } = require('../vault.cjs')
 const { profile, parseConfig } = require('./profiles.cjs')
 const { connection } = require('./connection.cjs')
+const { ftpConnection } = require('./ftp.cjs')
+const { rdpConnection } = require('./rdp.cjs')
 const { terminal, exec } = require('./channels.cjs')
 const { stats } = require('./stats.cjs')
 const { ControlError, control, bind, typed } = require('./control.cjs')
-const { request, openTunnel, closeTunnel, port } = require('./network.cjs')
+const desk = require('./desktop/control.cjs')
+const { openTunnel, closeTunnel, port } = require('./network.cjs')
 const { invoke, stat, listFiles, textFile, transfer, removeTree, remotePath } = require('./files.cjs')
 
-const sameHost = (a, b) => a.host === b.host && a.port === b.port && a.jumpId === b.jumpId
+const connections = { ssh: connection, sftp: connection, ftp: ftpConnection, rdp: rdpConnection }
+/** What only a server with a shell can do. */
+const shellOnly = ['exec', 'stats', 'terminal', 'bind', 'tunnel', 'logs']
+/** SSH and SFTP show the same host key. */
+const family = (row) => (row.protocol === 'sftp' ? 'ssh' : row.protocol)
+const sameHost = (a, b) =>
+  a.host === b.host && a.port === b.port && a.jumpId === b.jumpId && family(a) === family(b)
 const sameLogin = (a, b) =>
-  sameHost(a, b) && a.username === b.username && a.auth === b.auth && a.keyPath === b.keyPath
+  sameHost(a, b) &&
+  a.protocol === b.protocol &&
+  a.security === b.security &&
+  a.username === b.username &&
+  a.auth === b.auth &&
+  a.keyPath === b.keyPath
 
-function createServers(root, { ui, vault, push = () => {} } = {}) {
+/** What a changed identity is called where it is shown to the person. */
+const identity = (row) => (family(row) === 'ssh' ? 'SSH host key' : 'certificate')
+
+function createServers(root, { ui, vault, push = () => {}, desktopEngine } = {}) {
   const ownVault = !vault
   vault ??= createVault(root)
   const store = path.join(root, 'servers.json')
@@ -59,6 +76,7 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       terminals: Array.from(session?.terms.values() || [], ({ id, chat }) =>
         chat ? { id, chat } : { id }
       ),
+      chats: desk.describe(session),
       tunnels: Array.from(session?.tunnels.values() || [], ({ id, target, remotePort, localPort }) => ({
         id,
         target,
@@ -67,14 +85,23 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       }))
     })
   }
+  function jumpHost(id) {
+    const row = find(id)
+    if (row.protocol !== 'ssh') throw Error('Choose an SSH server to go through.')
+    return row
+  }
   function stop(id) {
     for (const [s, key] of active) if (key === id) s.stop()
   }
-  async function dial(row, visible = false, parent = null, draft = false, typed = null) {
+  async function dial(row, visible = false, parent = null, draft = false, typed = null, size) {
     const id = row.id
     if (visible && sessions.has(id)) throw Error('Already connected or connecting.')
-    const session = connection(row, {
+    const session = connections[row.protocol](row, {
       ui,
+      visible,
+      engine: desktopEngine,
+      size,
+      touched: (s) => desk.takeover(s, changed),
       active,
       vault: typed
         ? { get: () => typed.secret }
@@ -102,7 +129,7 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
     })
     if (visible) sessions.set(id, session)
     try {
-      if (row.jumpId) session.jump = await dial(find(row.jumpId), false, session)
+      if (row.jumpId) session.jump = await dial(jumpHost(row.jumpId), false, session)
       if (session.closed) {
         session.jump?.stop()
         throw Error('Disconnected.')
@@ -132,8 +159,10 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
         row.forwards = old.forwards
         if (sameHost(old, row)) row.fingerprint = old.fingerprint
       }
-      for (let jump = row.jumpId; jump; jump = find(jump).jumpId)
+      for (let jump = row.jumpId; jump; jump = jumpHost(jump).jumpId)
         if (jump === row.id) throw Error('Circular jump host.')
+      if (old && row.protocol !== 'ssh' && saved.some((other) => other.jumpId === old.id))
+        throw Error('Other servers go through this one, so it has to stay an SSH server.')
       if (old) {
         const same = sameLogin(old, row)
         if (same) row.revision = old.revision
@@ -178,7 +207,7 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
         throw Error('Connect again to check the current host key.')
       if (
         !(await ui.confirm({
-          title: 'Replace the trusted SSH host key?',
+          title: 'Replace the trusted ' + identity(row) + '?',
           detail:
             row.name +
             ' (' +
@@ -191,7 +220,7 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
             pending.fingerprint +
             '\n\nVerify the new fingerprint independently before trusting it.',
           tone: 'danger',
-          confirm: 'Trust new key'
+          confirm: family(row) === 'ssh' ? 'Trust new key' : 'Trust new certificate'
         }))
       )
         return false
@@ -219,9 +248,17 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
     }
     if (action === 'connect' || action === 'reconnect') {
       if (action === 'reconnect') session?.stop()
-      const live = await dial(row, true)
+      const live = await dial(row, true, null, false, null, data.size)
       try {
-        await terminal(live, push)
+        if (row.protocol === 'ssh') await terminal(live, push)
+        else if (row.protocol === 'sftp') {
+          // A server without SFTP says so now and not in the first folder.
+          const channel = await live.files().catch(() => {
+            throw Error('SFTP unavailable.')
+          })
+          channel.end()
+        }
+        changed()
         return true
       } catch (error) {
         live.stop()
@@ -238,6 +275,8 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       return true
     }
     if (!session?.ready || session.closed) throw Error('Not connected.')
+    if (row.protocol !== 'ssh' && shellOnly.includes(action))
+      throw Error('This server has no terminal.')
     if (signal?.aborted) throw Error('Cancelled.')
     if (action === 'exec') {
       const key = data.requestId ? job : randomUUID()
@@ -256,6 +295,10 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
     }
     if (action === 'stats') return stats(session)
     if (action === 'terminal') return terminal(session, push)
+    if (action === 'takeover') {
+      if (row.protocol === 'rdp') desk.takeover(session, changed, true)
+      return true
+    }
     if (action === 'bind') {
       bind(session, data.thread, data.terminalId)
       changed()
@@ -302,7 +345,8 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       }
       return true
     }
-    const sftp = await request((done) => session.client.sftp(done))
+    if (!session.files) throw Error('This server has no files.')
+    const sftp = await session.files()
     const abort = () => sftp.destroy()
     signal?.addEventListener('abort', abort, { once: true })
     sftp.on('error', abort)
@@ -355,12 +399,24 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
     if (!session?.ready || session.closed) throw new ControlError('This server is not connected.')
     return control(session, push, thread, name, args, signal)
   }
+  /** One call of a chat to a remote desktop. Only the agent tools use this, and check its grant before `run`. */
+  dispatch.prepare = (id, who, name, args) => {
+    const session = sessions.get(id)
+    if (!session?.ready || session.closed) throw new ControlError('This server is not connected.')
+    return desk.prepare(session, who, name, args, { changed, folder: path.join(root, 'captures') })
+  }
+  /** A reply ended, so its chat no longer uses any desktop. */
+  dispatch.finish = (turn) => {
+    for (const session of sessions.values()) desk.finish(session, turn, changed)
+  }
+  dispatch.protocol = (id) => saved.find((row) => row.id === id)?.protocol
   /** A regular file for the interface to show, read in parts over a channel of its own. */
   dispatch.open = async (id, target) => {
     const session = sessions.get(id)
     if (!session?.ready || session.closed) throw Error('Not connected.')
+    if (!session.files) throw Error('This server has no files.')
     const file = remotePath(target)
-    const sftp = await request((done) => session.client.sftp(done))
+    const sftp = await session.files()
     sftp.on('error', () => sftp.destroy())
     try {
       const { size } = await stat(sftp, file)
@@ -370,8 +426,15 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       throw error
     }
   }
+  /** Shows a remote desktop in one more window. Its pictures do not fit the requests of the protocol. */
+  dispatch.desktop = (id, send) => {
+    const session = sessions.get(id)
+    if (!session?.ready || session.closed) throw Error('Not connected.')
+    if (!session.view) throw Error('This server has no desktop.')
+    return session.view(send)
+  }
   dispatch.forward = async (id, target, remotePort, signal) => {
-    const session = await dial(find(id))
+    const session = await dial(jumpHost(id))
     const close = () => session.stop()
     try {
       if (signal?.aborted) throw Error('Cancelled.')

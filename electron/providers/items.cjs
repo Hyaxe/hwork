@@ -1,5 +1,8 @@
 ﻿const { randomUUID } = require('node:crypto')
-const clip = (x, n = 64000) => (typeof x === 'string' ? x : JSON.stringify(x ?? '')).slice(0, n)
+/** Pictures that tools return are for the model. Their data has no place in the timeline. */
+const bare = (key, value) =>
+  key === 'data' && typeof value === 'string' && value.length > 1000 ? '[picture]' : value
+const clip = (x, n = 64000) => (typeof x === 'string' ? x : JSON.stringify(x ?? '', bare)).slice(0, n)
 function file(path, diff, change = 'update') {
   diff = clip(diff, 120000)
   return {

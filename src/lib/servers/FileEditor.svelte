@@ -236,7 +236,7 @@
           class="ml-auto"
           size="sm"
           variant="secondary"
-          onclick={() => void servers.launch(tab.server)}>Reconnect</Button
+          onclick={() => void servers.reconnect(tab.server)}>Reconnect</Button
         >
       </div>
     {/if}
@@ -248,7 +248,7 @@
     </Empty>
   {:else if !server?.connected && !file.loading}
     <Empty title="{server?.name} is disconnected" text="Connect to open {file.path}.">
-      <Button onclick={() => void servers.launch(tab.server)}>Connect</Button>
+      <Button onclick={() => void servers.reconnect(tab.server)}>Connect</Button>
     </Empty>
   {:else}
     <div in:fade class="m-auto flex items-center gap-2 text-sm text-muted-foreground">

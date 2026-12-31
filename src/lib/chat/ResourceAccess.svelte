@@ -19,10 +19,15 @@
   let full = $state<Record<string, boolean>>({})
   let list = $state<HTMLElement>()
 
-  const options = (kind: Resource['kind']) => [
+  /** Chats only read the files of a server without a terminal or a desktop. */
+  const options = ({ kind, protocol = 'ssh' }: Resource) => [
     { value: 'ask', label: 'Ask me' },
-    { value: 'read', label: 'Can read' },
-    { value: 'write', label: kind === 'servers' ? 'Can run' : 'Can write' }
+    { value: 'read', label: protocol === 'rdp' ? 'Can look' : 'Can read' },
+    ...(protocol === 'rdp'
+      ? [{ value: 'write', label: 'Can control' }]
+      : protocol === 'ssh'
+        ? [{ value: 'write', label: kind === 'servers' ? 'Can run' : 'Can write' }]
+        : [])
   ]
   const grantOf = (r: Resource) =>
     app.grants.find((g) => g.kind === r.kind && g.resource === r.id && g.expires > app.now)
@@ -140,7 +145,7 @@
                 .filter(Boolean)
                 .join(' ')}
               aria-label="Access to {resource.name}"
-              options={options(resource.kind)}
+              options={options(resource)}
               value={grant?.level ?? 'ask'}
               onChange={(value) =>
                 app.setGrant(resource, value === 'ask' ? null : (value as 'read' | 'write'))}

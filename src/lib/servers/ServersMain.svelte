@@ -4,7 +4,9 @@
   import Activity from '@lucide/svelte/icons/activity'
   import Down from '@lucide/svelte/icons/rows-2'
   import Files from '@lucide/svelte/icons/folder'
+  import Enlarge from '@lucide/svelte/icons/maximize'
   import Import from '@lucide/svelte/icons/file-down'
+  import Keyboard from '@lucide/svelte/icons/keyboard'
   import Right from '@lucide/svelte/icons/columns-2'
   import ServerIcon from '@lucide/svelte/icons/server'
   import { app } from '$lib/app/app.svelte'
@@ -12,6 +14,7 @@
   import AskDialog from '$lib/terminal/AskDialog.svelte'
   import { Button, Empty, Spinner, Tip } from '$lib/ui'
   import { fade, panel } from '$lib/ui/motion'
+  import DesktopPane from './DesktopPane.svelte'
   import FileEditor from './FileEditor.svelte'
   import FilesPane from './FilesPane.svelte'
   import ImportDialog from './ImportDialog.svelte'
@@ -22,6 +25,7 @@
   import StatsBar from './StatsBar.svelte'
   import Tabs from './Tabs.svelte'
   import Tunnels from './Tunnels.svelte'
+  import { hasChat, hasFiles, hasShell } from './protocols'
   import { servers } from './state.svelte'
 
   const tab = $derived(servers.tab)
@@ -29,8 +33,12 @@
   let width = $state(1000)
   /** Without room for both, the chat takes the place of the files. */
   const roomy = $derived(width >= 900)
-  const chat = $derived(!!server && servers.chatOpen)
-  const files = $derived(!!tab && !!server && servers.filesOpen && (roomy || !chat))
+  const shell = $derived(hasShell(server))
+  const chat = $derived(hasChat(server) && servers.chatOpen)
+  /** A tab of folders already is what the pane shows. */
+  const beside = $derived(!!tab && tab.kind !== 'files' && hasFiles(server))
+  const desktop = $derived(tab?.kind === 'desktop' && servers.desktop?.live ? servers.desktop : null)
+  const files = $derived(beside && servers.filesOpen && (roomy || !chat))
   onMount(() => void servers.start())
 </script>
 
@@ -60,21 +68,44 @@
               >{/snippet}</Tip
           >
         {/if}
-        <Tunnels {server} />
-        <Tip text={servers.statsOpen ? 'Hide live stats' : 'Show live stats'}
-          >{#snippet children({ props })}<Button
-              {...props}
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Live stats"
-              aria-pressed={servers.statsOpen}
-              onclick={() => {
-                servers.statsOpen = !servers.statsOpen
-                servers.remember()
-              }}><Activity /></Button
-            >{/snippet}</Tip
-        >
-        {#if tab}
+        {#if desktop}
+          <Tip text="Send Ctrl Alt Del"
+            >{#snippet children({ props })}<Button
+                {...props}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Send Ctrl Alt Del"
+                onclick={() => desktop.combine('ControlLeft', 'AltLeft', 'Delete')}><Keyboard /></Button
+              >{/snippet}</Tip
+          >
+          <Tip text="Full screen"
+            >{#snippet children({ props })}<Button
+                {...props}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Full screen"
+                onclick={() => void desktop.enlarge().catch((error) => app.error(error))}
+                ><Enlarge /></Button
+              >{/snippet}</Tip
+          >
+        {/if}
+        {#if shell}
+          <Tunnels {server} />
+          <Tip text={servers.statsOpen ? 'Hide live stats' : 'Show live stats'}
+            >{#snippet children({ props })}<Button
+                {...props}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Live stats"
+                aria-pressed={servers.statsOpen}
+                onclick={() => {
+                  servers.statsOpen = !servers.statsOpen
+                  servers.remember()
+                }}><Activity /></Button
+              >{/snippet}</Tip
+          >
+        {/if}
+        {#if beside}
           <Tip text={files ? 'Hide files' : 'Show files'}
             >{#snippet children({ props })}<Button
                 {...props}
@@ -90,16 +121,18 @@
               >{/snippet}</Tip
           >
         {/if}
-        <Tip text={chat ? 'Hide chat' : 'Chat about this server'}
-          >{#snippet children({ props })}<Button
-              {...props}
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Server chat"
-              aria-pressed={chat}
-              onclick={() => servers.toggleChat()}><Bot /></Button
-            >{/snippet}</Tip
-        >
+        {#if hasChat(server)}
+          <Tip text={chat ? 'Hide chat' : 'Chat about this server'}
+            >{#snippet children({ props })}<Button
+                {...props}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Server chat"
+                aria-pressed={chat}
+                onclick={() => servers.toggleChat()}><Bot /></Button
+              >{/snippet}</Tip
+          >
+        {/if}
       </div>
     {/if}
   </header>
@@ -107,6 +140,14 @@
   <div class="flex min-h-0 grow" bind:clientWidth={width}>
     {#if tab?.kind === 'terminal'}
       <div in:fade class="min-w-0 grow"><SplitView layout={tab.layout} alone /></div>
+    {:else if tab?.kind === 'files'}
+      {#if server}
+        <div in:fade class="flex min-w-0 grow flex-col">
+          {#key server.id}<FilesPane {server} />{/key}
+        </div>
+      {/if}
+    {:else if tab?.kind === 'desktop'}
+      {#if server}{#key server.id}<DesktopPane {server} />{/key}{/if}
     {:else if tab}
       {#key tab.id + tab.path}<FileEditor {tab} />{/key}
     {:else if server}
@@ -127,7 +168,7 @@
       <Empty
         icon={ServerIcon}
         title="Add your first server"
-        text="Terminals, files and tunnels over SSH. Chats cannot reach a server until you allow it."
+        text="Terminals and files over SSH, SFTP and FTP folders, and Windows remote desktops. Chats cannot reach a server until you allow it."
       >
         <Button size="sm" onclick={() => servers.create()}>New server</Button>
         <Button size="sm" variant="outline" onclick={() => (servers.dialog = { kind: 'import' })}
@@ -172,7 +213,7 @@
       </aside>
     {/if}
   </div>
-  {#if server?.connected && servers.statsOpen}
+  {#if shell && server?.connected && servers.statsOpen}
     {#key server.sessionId}<StatsBar {server} />{/key}
   {/if}
 </section>

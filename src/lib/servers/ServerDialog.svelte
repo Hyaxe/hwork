@@ -10,8 +10,9 @@
   import { fade, flip, pop } from '$lib/ui/motion'
   import { parseCommand } from './address'
   import { explain } from './problems'
+  import { encryption, portOf, protocols, hasShell } from './protocols'
   import { servers } from './state.svelte'
-  import type { Draft, Problem, Server } from './types'
+  import type { Draft, Problem, Protocol, Security, Server } from './types'
 
   let { initial }: { initial: Draft } = $props()
   let draft = $state<Draft>(untrack(() => $state.snapshot(initial)))
@@ -31,8 +32,27 @@
   const existing = $derived(draft.id ? servers.find(draft.id) : undefined)
   const jumps = $derived([
     { value: '', label: 'None, connect directly' },
-    ...servers.visible.filter((s) => s.id !== draft.id).map((s) => ({ value: s.id, label: s.name }))
+    ...servers.visible
+      .filter((s) => s.id !== draft.id && s.protocol === 'ssh')
+      .map((s) => ({ value: s.id, label: s.name }))
   ])
+  const kinds = Object.entries(protocols).map(([value, { label }]) => ({ value, label }))
+  const ciphers = Object.entries(encryption).map(([value, label]) => ({ value, label }))
+  const ssh = $derived(draft.protocol === 'ssh' || draft.protocol === 'sftp')
+  /** Moves a port nobody changed along with the protocol. */
+  function adapt(change: () => void) {
+    const usual = Number(port) === portOf(draft.protocol, draft.security)
+    change()
+    if (usual) port = String(portOf(draft.protocol, draft.security))
+  }
+  function choose(protocol: Protocol) {
+    adapt(() => {
+      draft.protocol = protocol
+      draft.security = protocol === 'ftp' ? 'explicit' : null
+      if (!ssh) draft.auth = 'password'
+      if (protocol === 'ftp') draft.jumpId = null
+    })
+  }
   const methods = [
     { value: 'agent', label: 'SSH agent' },
     { value: 'key', label: 'Private key' },
@@ -58,13 +78,17 @@
     note = ''
     if (!command.trim()) return
     const found = parseCommand(command)
-    if (!found) return void (note = 'Paste a command such as ssh deploy@example.com -p 2222.')
+    if (!found)
+      return void (note =
+        'Paste a command such as ssh deploy@example.com -p 2222, or an address such as ftp://web@example.com.')
+    choose(found.protocol ?? 'ssh')
+    if (found.security) draft.security = found.security
     if (found.host) {
       draft.host = found.host
       if (!draft.name) draft.name = found.host
     }
     if (found.username) draft.username = found.username
-    port = String(found.port ?? 22)
+    port = String(found.port ?? portOf(draft.protocol, draft.security))
     if (found.auth) draft.auth = found.auth
     if (found.keyPath) draft.keyPath = found.keyPath
     if (found.jump) {
@@ -159,7 +183,7 @@
     }}
   >
     {#if !draft.id}
-      <Field label="Paste an SSH command" hint={note || undefined} class="col-span-6"
+      <Field label="Paste an SSH command or an address" hint={note || undefined} class="col-span-6"
         >{#snippet children(id)}<Input
             {id}
             class="font-mono text-xs"
@@ -172,7 +196,16 @@
       >
       <div transition:fade class="col-span-6 h-px bg-border"></div>
     {/if}
-    <Field label="Name" class="col-span-6"
+    <Field label="Type" class="col-span-3"
+      >{#snippet children(id)}<Select
+          {id}
+          options={kinds}
+          value={draft.protocol}
+          onChange={(value) => choose(value as Protocol)}
+          class="w-full"
+        />{/snippet}</Field
+    >
+    <Field label="Name" class="col-span-3"
       >{#snippet children(id)}<Input
           {id}
           maxlength={80}
@@ -204,7 +237,10 @@
           bind:value={port}
         />{/snippet}</Field
     >
-    <Field label="Username" class="col-span-2"
+    <Field
+      label="Username"
+      hint={draft.protocol === 'rdp' ? 'DOMAIN\\user also works.' : undefined}
+      class="col-span-2"
       >{#snippet children(id)}<Input
           {id}
           class="font-mono text-xs"
@@ -215,24 +251,43 @@
           bind:value={draft.username}
         />{/snippet}</Field
     >
-    <Field label="Sign in with" hint={hints[draft.auth] || undefined} class="col-span-3"
-      >{#snippet children(id)}<Select
-          {id}
-          options={methods}
-          bind:value={draft.auth}
-          onChange={() => (secret = '')}
-          class="w-full"
-        />{/snippet}</Field
-    >
-    <Field label="Jump host" class="col-span-3"
-      >{#snippet children(id)}<Select
-          {id}
-          options={jumps}
-          value={draft.jumpId ?? ''}
-          onChange={(value) => (draft.jumpId = (value as string) || null)}
-          class="w-full"
-        />{/snippet}</Field
-    >
+    {#if ssh}
+      <Field label="Sign in with" hint={hints[draft.auth] || undefined} class="col-span-3"
+        >{#snippet children(id)}<Select
+            {id}
+            options={methods}
+            bind:value={draft.auth}
+            onChange={() => (secret = '')}
+            class="w-full"
+          />{/snippet}</Field
+      >
+    {/if}
+    {#if draft.protocol === 'ftp'}
+      <Field
+        label="Encryption"
+        hint={draft.security === 'none'
+          ? 'Anyone on the way can read the password and the files.'
+          : undefined}
+        class="col-span-6"
+        >{#snippet children(id)}<Select
+            {id}
+            options={ciphers}
+            value={draft.security ?? 'explicit'}
+            onChange={(value) => adapt(() => (draft.security = value as Security))}
+            class="w-full"
+          />{/snippet}</Field
+      >
+    {:else}
+      <Field label="Jump host" class={ssh ? 'col-span-3' : 'col-span-6'}
+        >{#snippet children(id)}<Select
+            {id}
+            options={jumps}
+            value={draft.jumpId ?? ''}
+            onChange={(value) => (draft.jumpId = (value as string) || null)}
+            class="w-full"
+          />{/snippet}</Field
+      >
+    {/if}
     {#if draft.auth === 'key'}
       <Field label="Private key file" class="col-span-6">
         {#snippet children(id)}
@@ -348,11 +403,14 @@
     >
     {#if busy === 'test'}
       <p in:fade class="col-span-6 flex items-center gap-2 text-sm text-muted-foreground" role="status">
-        <Spinner />Signing in. Answer any question that appears.
+        <Spinner />{draft.protocol === 'rdp' ? 'Looking for it.' : 'Signing in.'} Answer any question that
+        appears.
       </p>
     {:else if result === 'passed'}
       <p in:fade class="col-span-6 flex items-center gap-2 text-sm text-positive" role="status">
-        <Check class="size-4" />Signed in successfully
+        <Check class="size-4" />{draft.protocol === 'rdp'
+          ? 'Remote Desktop answers. The password is checked when you connect.'
+          : 'Signed in successfully'}
       </p>
     {:else if result}
       <div in:fade class="col-span-6 text-sm" role="alert">
@@ -364,7 +422,7 @@
             variant="outline"
             onclick={async () => {
               if (draft.id && (await servers.trust(draft.id))) await test()
-            }}>Review new key</Button
+            }}>Review new {hasShell(draft) || draft.protocol === 'sftp' ? 'key' : 'certificate'}</Button
           >
         {/if}
       </div>

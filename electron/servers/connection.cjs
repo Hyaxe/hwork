@@ -54,6 +54,7 @@ function connection(row, { ui, vault, pin, mismatch, closed, active }) {
       active.delete(session)
       closed(session)
     },
+    files: () => request((done) => client.sftp(done)),
     async start() {
       const auth = await credentials(row, ui, vault)
       const sock = session.jump

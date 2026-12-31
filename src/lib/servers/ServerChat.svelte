@@ -15,6 +15,7 @@
   import { Button, DropdownMenu, Empty, Spinner, Tip } from '$lib/ui'
   import { slide } from '$lib/ui/motion'
   import { serverChat as chat } from './chat.svelte'
+  import { hasDesktop } from './protocols'
   import { servers } from './state.svelte'
   import type { Server } from './types'
 
@@ -22,11 +23,20 @@
   provideChat(chat)
 
   let pane = $state(0)
-  const levels = [
-    { value: 'ask', label: 'Ask me', detail: 'Every command waits for you' },
-    { value: 'read', label: 'Can read', detail: 'Reads the screen and files, asks to run' },
-    { value: 'write', label: 'Can run commands', detail: 'Types and runs without asking' }
-  ] as const
+  const desktop = $derived(hasDesktop(server))
+  const levels = $derived(
+    desktop
+      ? ([
+          { value: 'ask', label: 'Ask me', detail: 'Every picture and step waits for you' },
+          { value: 'read', label: 'Can look', detail: 'Takes pictures, asks to click or type' },
+          { value: 'write', label: 'Can control', detail: 'Clicks and types without asking' }
+        ] as const)
+      : ([
+          { value: 'ask', label: 'Ask me', detail: 'Every command waits for you' },
+          { value: 'read', label: 'Can read', detail: 'Reads the screen and files, asks to run' },
+          { value: 'write', label: 'Can run commands', detail: 'Types and runs without asking' }
+        ] as const)
+  )
   const level = $derived(levels.find((l) => l.value === (chat.grant?.level ?? 'ask'))!)
   const open = $derived(
     [...servers.shells.values()].filter((s) => s.server === server.id && s.phase === 'live')
@@ -56,10 +66,21 @@
   <div class="px-5 pt-10 text-center text-sm text-balance">
     <p class="font-medium">Work on {server.name} together</p>
     <p class="mt-1 text-muted-foreground">
-      Commands run in a terminal you can watch and type in. {level.value === 'write'
-        ? 'They run without asking until the access ends.'
-        : 'You approve each one first.'}
+      {#if desktop}
+        It sees and uses the desktop beside it. {level.value === 'write'
+          ? 'It clicks and types without asking until the access ends.'
+          : 'You approve each click first.'} Use the desktop yourself to stop it.
+      {:else}
+        Commands run in a terminal you can watch and type in. {level.value === 'write'
+          ? 'They run without asking until the access ends.'
+          : 'You approve each one first.'}
+      {/if}
     </p>
+    {#if desktop}
+      <p class="mt-2 text-muted-foreground">
+        Its pictures go to the provider of the model with everything on the screen.
+      </p>
+    {/if}
   </div>
 {/snippet}
 
@@ -100,26 +121,26 @@
       </p>
     </DropdownMenu.Content>
   </DropdownMenu.Root>
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger
-      class="ml-auto flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="Terminal for its commands"
-      ><Terminal class="size-3.5 shrink-0" /><span class="truncate"
-        >{used ? servers.title(used.key) : 'Its own terminal'}</span
-      ></DropdownMenu.Trigger
-    >
-    <DropdownMenu.Content align="end" side="top" class="w-64">
-      <DropdownMenu.Label>Run commands in</DropdownMenu.Label>
-      <DropdownMenu.RadioGroup value={used?.terminal ?? ''} onValueChange={(id) => void chat.use(id)}>
-        <DropdownMenu.RadioItem value="">A terminal of its own</DropdownMenu.RadioItem>
-        {#each open as shell (shell.key)}
-          <DropdownMenu.RadioItem value={shell.terminal}
-            ><span class="truncate">{servers.title(shell.key)}</span></DropdownMenu.RadioItem
-          >
-        {/each}
-      </DropdownMenu.RadioGroup>
-    </DropdownMenu.Content>
-  </DropdownMenu.Root>
+  {#if !desktop}<DropdownMenu.Root>
+      <DropdownMenu.Trigger
+        class="ml-auto flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Terminal for its commands"
+        ><Terminal class="size-3.5 shrink-0" /><span class="truncate"
+          >{used ? servers.title(used.key) : 'Its own terminal'}</span
+        ></DropdownMenu.Trigger
+      >
+      <DropdownMenu.Content align="end" side="top" class="w-64">
+        <DropdownMenu.Label>Run commands in</DropdownMenu.Label>
+        <DropdownMenu.RadioGroup value={used?.terminal ?? ''} onValueChange={(id) => void chat.use(id)}>
+          <DropdownMenu.RadioItem value="">A terminal of its own</DropdownMenu.RadioItem>
+          {#each open as shell (shell.key)}
+            <DropdownMenu.RadioItem value={shell.terminal}
+              ><span class="truncate">{servers.title(shell.key)}</span></DropdownMenu.RadioItem
+            >
+          {/each}
+        </DropdownMenu.RadioGroup>
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>{/if}
 {/snippet}
 
 <div

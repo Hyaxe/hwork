@@ -20,6 +20,25 @@ Choose the executable in Providers. A profile can have a name and a default mode
 
 The catalog runs only `--version` and reads local model metadata from Codex's `models_cache.json` or OpenCode's `models.json` when present. Refresh repeats detection. The catalog exposes a default model from the active preset, the CLI's local settings or a Codex catalog default where available. Claude aliases and known IDs, plus fallback entries for all three drivers, work without a local model cache. Availability depends on the account. Sign-in hints use credential-file existence and environment variable presence. An unknown state means the catalog could not verify an authenticated account offline. Demo reports ready. No catalog request performs inference or contacts an account service.
 
+### Updates
+
+hwork looks for new versions of the installed providers when a window opens and once an hour while one is visible. **Settings, Providers** shows the version that can be installed, with **Update** on each row and **Update all** when there are several. The status bar shows it too, and a message mentions each version once. Nothing is installed until you select it. Turn off **Check for updates** to stop the hourly check. **Check again** then finds installed tools only.
+
+`electron/providers/updates.cjs` finds out how the active executable was installed and uses that same installer:
+
+| Install | Version from | Update |
+| --- | --- | --- |
+| Global npm package of Codex, Claude, OpenCode, Grok or Pi | `npm outdated`, with your registry, proxy and minimum age | `npm install -g --prefix <its folder> <package>@latest` |
+| Bun or Vite+ global package | npm registry | `bun install -g` or `vp install -g` |
+| Native Claude | download page of its `latest` or `stable` channel | `claude update` |
+| Standalone Codex | its release channel | `codex update` |
+| Native Grok and Fx | npm registry and the Fx release page | `grok update`, `fx upgrade` |
+| WinGet, Chocolatey, OpenCode's own installer, project packages and other locations | npm registry or the pages above | by hand, with the command when it is known |
+
+Antigravity, Kiro and the ACP agents have no version check. The commands run without a shell and never with administrator rights.
+
+Windows cannot replace a program that is running. An update therefore waits until the replies of that provider end, closes its idle sessions and holds new replies until it finishes. The thread says so. You can cancel while it waits, but not once the installer started, because stopping it could leave the CLI half replaced. Two installers never run at once. Afterwards hwork reads the version again and reports a failure if it did not change. If another program keeps the CLI open, close it and try again.
+
 ### Local agents and model choices
 
 Settings lists installed providers first. Expand a missing row for setup. The composer searches installed providers only. Windows discovery checks PATH, local and npm folders, including the Grok and Pi npm package entry points. Missing executables and unsupported adapters do not start a process. A version response only confirms that the executable responds. Model suggestions are offline examples from H3. Use the preset model field for another ID. After a session starts, refresh Settings to see model IDs and effort choices advertised by that ACP agent. This metadata stays in memory per executable and preset.
@@ -75,7 +94,7 @@ Run `node --test --test-concurrency=4 tests/provider-expansion.test.mjs tests/pr
 
 Live authentication, model availability, actual permission enforcement, MCP negotiation, image interpretation, accounting accuracy and native resume across CLI releases require separate account-backed verification. The current tests use no provider accounts. The optional legacy Codex loopback test exercises the older exec transport.
 
-H3 Code's MIT-licensed effect-codex-app-server schemas, provider adapters, orchestration adapters and provider-opencode permission mapping informed the wire formats and policy mapping. See the [H3 license](../H3-LICENSE.txt). The additional adapters and Pi extension adapt H3 Code?s ACP, Antigravity and Pi launch and permission logic. The marks come from H3 mobile assets, including the shared bot mark for registry agents. The runtime has no dependency on the reference checkout.
+H3 Code's MIT-licensed effect-codex-app-server schemas, provider adapters, orchestration adapters and provider-opencode permission mapping informed the wire formats and policy mapping. See the [H3 license](../H3-LICENSE.txt). The update detection adapts its maintenance resolver and runner. The additional adapters and Pi extension adapt H3 Code?s ACP, Antigravity and Pi launch and permission logic. The marks come from H3 mobile assets, including the shared bot mark for registry agents. The runtime has no dependency on the reference checkout.
 
 ## Thread titles
 

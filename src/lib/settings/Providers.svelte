@@ -2,19 +2,20 @@
   import { onMount } from 'svelte'
   import Refresh from '@lucide/svelte/icons/refresh-cw'
   import Chevron from '@lucide/svelte/icons/chevron-right'
-  import { Button, Skeleton, Switch } from '$lib/ui'
+  import { Button, Skeleton, Spinner, Switch } from '$lib/ui'
   import { fade, flip, slide } from '$lib/ui/motion'
   import { call } from '$lib/api'
   import { app } from '$lib/app/app.svelte'
   import { modelName, providerMarks, providerNames } from '$lib/app/format'
-  import type { Provider } from '$lib/app/types'
+  import type { Provider, ProviderUpdate } from '$lib/app/types'
   import Command from './Command.svelte'
   import Confirm from './Confirm.svelte'
+  import Row from './Row.svelte'
   import Configurations from './Configurations.svelte'
   import type { Group } from './Configurations.svelte'
 
   type Catalog = { revision: number; groups: Group[]; selected?: string }
-  type Row = Provider & {
+  type Item = Provider & {
     install?: string
     login?: string
     unsupported?: string
@@ -25,9 +26,9 @@
   let allModels = $state(false)
   let busy = $state(false)
   let stopping = $state<number | null>(null)
-  const rows = $derived(app.providers as Row[])
+  const rows = $derived(app.providers as Item[])
   /** Installed ones first, then the ones that can be installed, then the ones hwork cannot run. */
-  const rank = (row: Row) => (row.installed ? 0 : row.unsupported ? 2 : 1)
+  const rank = (row: Item) => (row.installed ? 0 : row.unsupported ? 2 : 1)
   const ordered = $derived([...rows].sort((a, b) => rank(a) - rank(b) || a.index - b.index))
   const hidden = $derived(ordered.filter((row) => !row.installed).length)
   let more = $state(false)
@@ -98,13 +99,29 @@
           })
       }
       await app.loadProviders(true)
+      await app.checkUpdates(true)
     } catch (error) {
       app.error(error)
     } finally {
       busy = false
     }
   }
-  function describe(row: Row, group: Group) {
+  const updateOf = (index: number) => app.updates.rows.find((row) => row.provider === index)
+  const ready = $derived(app.outdated.filter((row) => row.canUpdate && !row.state?.active))
+  function progress({ latest, state }: ProviderUpdate) {
+    if (state?.phase === 'installing') return 'Updating to ' + latest
+    if (state?.phase === 'waiting')
+      return 'Waiting for ' + state.replies + (state.replies === 1 ? ' reply' : ' replies')
+    return 'Waiting to update'
+  }
+  async function automatic(value: boolean) {
+    try {
+      app.updates = await call('providers', 'updates', { op: 'automatic', value })
+    } catch (error) {
+      app.error(error)
+    }
+  }
+  function describe(row: Item, group: Group) {
     if (row.unsupported) return { text: 'Not supported yet', dot: 'bg-faint' }
     if (!group.enabled) return { text: 'Off', dot: 'bg-faint' }
     if (!row.installed) return { text: 'Not installed', dot: 'bg-faint' }
@@ -123,9 +140,16 @@
   <p class="text-xs text-muted-foreground">
     hwork uses the sign-in of each tool and never sees your password.
   </p>
-  <Button variant="ghost" size="sm" disabled={busy || !data} onclick={check}
-    ><Refresh class={busy ? 'animate-spin' : ''} />Check again</Button
-  >
+  <div class="flex shrink-0 items-center gap-1">
+    {#if ready.length > 1}<span transition:fade
+        ><Button variant="secondary" size="sm" onclick={() => app.updateProviders()}
+          >Update all {ready.length}</Button
+        ></span
+      >{/if}
+    <Button variant="ghost" size="sm" disabled={busy || !data} onclick={check}
+      ><Refresh class={busy ? 'animate-spin' : ''} />Check again</Button
+    >
+  </div>
 </div>
 
 {#if data && rows.length}
@@ -135,6 +159,7 @@
       {@const group = data.groups[index]}
       {@const status = describe(row, group)}
       {@const expanded = open === index}
+      {@const update = group.enabled ? updateOf(index) : undefined}
       {@const hint = (row.installed ? row.login : row.install) ?? row.command ?? ''}
       <section animate:flip transition:slide id="provider-{index}" aria-label={row.name}>
         <div class="flex h-14 items-center gap-3">
@@ -156,9 +181,37 @@
             />
             <span class="text-base font-medium">{row.name}</span>
             {#if row.version && group.enabled}<span transition:fade class="font-mono text-xs text-faint"
-                >{row.version}</span
+                >{update?.current ?? row.version}</span
               >{/if}
           </button>
+          {#if update?.state?.active}
+            <span in:fade class="flex items-center gap-2 text-xs text-muted-foreground" role="status"
+              ><Spinner />{progress(update)}</span
+            >
+            {#if update.state.phase !== 'installing'}<Button
+                variant="ghost"
+                size="xs"
+                aria-label="Cancel the update of {row.name}"
+                onclick={() => app.updateProvider(index, 'cancel')}>Cancel</Button
+              >{/if}
+          {:else if update?.behind && update.canUpdate}
+            <span in:fade
+              ><Button
+                variant="secondary"
+                size="xs"
+                aria-label="Update {row.name} to {update.latest}"
+                title={update.command}
+                onclick={() => app.updateProvider(index)}
+                >{update.state?.phase === 'failed' ? 'Try again' : 'Update to ' + update.latest}</Button
+              ></span
+            >
+          {:else if update?.behind}
+            <button
+              in:fade
+              class="text-xs text-muted-foreground hover:text-foreground"
+              onclick={() => ((open = index), (allModels = false))}>{update.latest} available</button
+            >
+          {/if}
           <span
             class="flex items-center gap-2 text-xs text-muted-foreground"
             title={'title' in status ? status.title : undefined}
@@ -171,6 +224,21 @@
               }
             />{/if}
         </div>
+        {#if update?.state?.phase === 'failed'}
+          <p transition:slide class="mb-4 ml-7 text-sm text-pretty text-destructive" role="alert">
+            {update.state.error}
+          </p>
+        {/if}
+        {#if expanded && update?.behind && (!update.canUpdate || update.state?.phase === 'failed')}
+          <div transition:slide class="mb-4 ml-7">
+            <p class="mb-2 text-sm text-secondary-foreground">
+              {update.command
+                ? 'Run this in a terminal to update, then select Check again.'
+                : 'Update it with the tool that installed it, then select Check again.'}
+            </p>
+            {#if update.command}<Command command={update.command} />{/if}
+          </div>
+        {/if}
         {#if expanded && row.unsupported}
           <p in:fade class="mb-4 ml-7 text-sm text-muted-foreground">{row.unsupported}</p>
         {:else if expanded && group.enabled && (!row.installed || row.auth === 'signin' || (row.auth === 'unknown' && row.login))}
@@ -249,6 +317,18 @@
       {more ? 'Show only installed' : `Add another provider (${hidden})`}
     </button>
   {/if}
+  <div class="mt-6 border-t">
+    <Row
+      id="provider-updates"
+      label="Check for updates"
+      hint="Asks npm and the download page of each tool once an hour while hwork is open. Nothing is installed until you select Update."
+    >
+      <Switch
+        aria-label="Check for updates"
+        bind:checked={() => app.updates.enabled, (on) => void automatic(on)}
+      />
+    </Row>
+  </div>
 {:else}
   {#each providerNames as row (row)}<div class="flex h-14 items-center gap-3 border-b">
       <Skeleton class="size-5" /><Skeleton class="h-4 w-28" /><Skeleton class="ml-auto h-4 w-20" />

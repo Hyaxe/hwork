@@ -56,9 +56,9 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
   })
   const servers = optional('../electron/servers/index.cjs', 'createServers', root, {
     ui,
-    demo,
     vault,
-    push
+    push,
+    desktopEngine: demo ? path.join(__dirname, '../electron/demo/desktop-worker.cjs') : undefined
   })
   const databases = optional('../electron/databases/index.cjs', 'createDatabases', root, {
     ui,
@@ -139,8 +139,8 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
     Object.entries({
       workspace,
       providers: (action, p) => {
-        if (action !== 'catalog') throw Error('Unknown provider action.')
-        return workspace.catalog(p)
+        if (action !== 'catalog' && action !== 'updates') throw Error('Unknown provider action.')
+        return workspace.invoke(action, p)
       },
       git,
       files,
@@ -240,6 +240,8 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
     },
     /** Pictures, video and sound that messages point to. */
     media: (req, res) => media.serve(req, res, workspace.folderOf, servers.open),
+    /** The pictures of a remote desktop for one window. */
+    desktop: (id, send) => servers.desktop(id, send),
     async close() {
       closed = true
       listeners.clear()

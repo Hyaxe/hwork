@@ -36,8 +36,8 @@ async function login(server) {
   assert.match(cookie, /HttpOnly; SameSite=Strict/)
   return cookie.split(';')[0]
 }
-function open(server, headers) {
-  return new WebSocket(server.origin.replace('http', 'ws') + '/ws', { headers })
+function open(server, headers, address = '/ws') {
+  return new WebSocket(server.origin.replace('http', 'ws') + address, { headers })
 }
 test('launch exchange, loopback Host, Origin and cookie checks for HTTP and upgrades', async (t) => {
   const { start } = setup(t)
@@ -56,9 +56,12 @@ test('launch exchange, loopback Host, Origin and cookie checks for HTTP and upgr
     const [res] = await once(get(server.origin, { headers: bad }), 'response')
     res.resume()
     assert.equal(res.statusCode, 403)
-    const socket = open(server, bad)
-    await assert.rejects(once(socket, 'open'), /403/)
+    for (const address of ['/ws', '/desktop?server=any'])
+      await assert.rejects(once(open(server, bad, address), 'open'), /403/)
   }
+  // Signed in, but nothing is connected under that name.
+  const desktop = open(server, headers, '/desktop?server=any')
+  assert.equal((await once(desktop, 'close'))[0], 4004)
   await assert.rejects(once(open(server, { cookie }), 'open'), /403/)
   assert.equal((await fetch(server.origin)).status, 403)
   assert.equal((await fetch(server.origin + '/?token=no')).status, 403)

@@ -20,6 +20,8 @@
   import { Button, ContextMenu, DropdownMenu, Empty, Spinner, Tip } from '$lib/ui'
   import { fade, slide } from '$lib/ui/motion'
   import { bytes, join, parent, quote } from './address'
+  import Link from './Link.svelte'
+  import { hasShell } from './protocols'
   import { servers } from './state.svelte'
   import type { Entry, Server } from './types'
 
@@ -226,7 +228,13 @@
   </form>
 {/snippet}
 
-{#if !server.connected}
+{#if !server.connected && servers.links.has(server.id)}
+  <div in:fade class="m-auto max-w-md p-6"><Link {server} /></div>
+{:else if !server.connected && !hasShell(server)}
+  <Empty icon={Folder} title="Files" text="Connect to {server.name} to browse its files.">
+    <Button onclick={() => void servers.link(server.id)}>Connect</Button>
+  </Empty>
+{:else if !server.connected}
   <Empty
     icon={Folder}
     title="Files"
@@ -337,21 +345,23 @@
         <DropdownMenu.Item onSelect={() => void browser.open('')}
           ><House />Home folder</DropdownMenu.Item
         >
-        <DropdownMenu.Item
-          disabled={servers.shell?.phase !== 'live'}
-          onSelect={() => void servers.run(server.id, 'cd ' + quote(browser.path))}
-          ><Terminal />Type cd to this folder</DropdownMenu.Item
-        >
-        <DropdownMenu.Separator />
-        <DropdownMenu.Item
-          onSelect={() => {
-            servers.follow = !servers.follow
-            servers.remember()
-          }}
-        >
-          {#if servers.follow}<Check class="text-foreground!" />{:else}<span in:fade class="size-4"
-            ></span>{/if}Follow the terminal’s folder
-        </DropdownMenu.Item>
+        {#if hasShell(server)}
+          <DropdownMenu.Item
+            disabled={servers.shell?.phase !== 'live'}
+            onSelect={() => void servers.run(server.id, 'cd ' + quote(browser.path))}
+            ><Terminal />Type cd to this folder</DropdownMenu.Item
+          >
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item
+            onSelect={() => {
+              servers.follow = !servers.follow
+              servers.remember()
+            }}
+          >
+            {#if servers.follow}<Check class="text-foreground!" />{:else}<span in:fade class="size-4"
+              ></span>{/if}Follow the terminal’s folder
+          </DropdownMenu.Item>
+        {/if}
         <DropdownMenu.Item
           onSelect={() => {
             servers.hiddenFiles = !servers.hiddenFiles
@@ -493,9 +503,10 @@
         {#if entry.folder}<ContextMenu.Item onSelect={() => upload(at(entry))}
             ><Upload />Upload here</ContextMenu.Item
           >
-          <ContextMenu.Item onSelect={() => void servers.run(server.id, 'cd ' + quote(at(entry)))}
-            ><Terminal />Type cd to this folder</ContextMenu.Item
-          >{/if}
+          {#if hasShell(server)}<ContextMenu.Item
+              onSelect={() => void servers.run(server.id, 'cd ' + quote(at(entry)))}
+              ><Terminal />Type cd to this folder</ContextMenu.Item
+            >{/if}{/if}
         <ContextMenu.Item onSelect={() => void servers.copy(at(entry), 'Path copied.')}
           ><Copy />Copy path</ContextMenu.Item
         >

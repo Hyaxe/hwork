@@ -26,7 +26,7 @@ Browser and Electron share the hwork profile and attach to the same running inst
 - **While it works:** Enter queues the next message, Ctrl+Enter sends into the running reply where the [provider](docs/providers.md) supports it, and Esc stops. Approvals and questions appear on the composer. Number keys answer them.
 - **Side panel:** review and commit [changes](docs/git.md), browse [files](docs/files.md) with Ctrl+P, and open a [terminal](docs/terminal.md) with Ctrl+J.
 - **Subagents:** ask a chat to use other models and it delegates to them. See [subagents](docs/orchestration.md).
-- **Resources:** connect a [server](docs/servers.md) or [database](docs/databases.md) once. A chat asks before using it. **Servers and databases** under the composer grants one thread read or write access for an hour.
+- **Resources:** connect a [server](docs/servers.md) (SSH, SFTP, FTP or Remote Desktop) or [database](docs/databases.md) once. A chat asks before using it. **Servers and databases** under the composer grants one thread read or write access for an hour. On a remote desktop that means [taking screenshots, or clicking and typing too](docs/servers.md#chat-beside-a-remote-desktop).
 - **Usage** stays visible in the bottom bar. Select it for the full [report](docs/usage.md). The calendar button opens [scheduled tasks](docs/scheduler.md) and the archive.
 
 ## Development
@@ -37,4 +37,4 @@ Use **npm run demo** to exercise the shared runtime with scripted replies. Deskt
 
 The list of places where a project keeps its icon, in `electron/projects.cjs`, adapts H3 Code's `ProjectFaviconResolver`. The provider marks originate in H3 Code's mobile context chip assets. The shortcut rules in `src/lib/chat/composer.ts` adapt the pure keyboard logic from H3 Code's `apps/web/src/composer-logic.ts`. See [H3 license](H3-LICENSE.txt). The Usage screen, the reading of session files and the price rules adapt H3 Code's usage module. Model prices come from [LiteLLM](https://github.com/BerriAI/litellm) under its [MIT license](LITELLM-LICENSE.txt). The provider trademarks belong to their owners. The hwork wordmark and icon carry over from the original design.
 
-The shared UI controls in src/lib/ui adapt [shadcn-svelte](https://shadcn-svelte.com/) under its [MIT license](SHADCN-LICENSE.txt). See [design conventions](docs/design.md). The bundled Geist and JetBrains Mono fonts use the [SIL Open Font License](FONT-LICENSES.txt).
+The shared UI controls in src/lib/ui adapt [shadcn-svelte](https://shadcn-svelte.com/) under its [MIT license](SHADCN-LICENSE.txt). See [design conventions](docs/design.md). Remote desktops use [IronRDP](https://github.com/Devolutions/IronRDP) under its [MIT license](IRONRDP-LICENSE.txt). The bundled Geist and JetBrains Mono fonts use the [SIL Open Font License](FONT-LICENSES.txt).

@@ -10,6 +10,7 @@ import type {
   LimitStatus,
   Project,
   Provider,
+  ProviderUpdates,
   Resource,
   Settings,
   Thread,
@@ -79,6 +80,9 @@ class App extends Chat {
   accounts = $state.raw<Record<number, Account>>({})
   usage = $state<{ provider: number; tokens: number }[]>([])
   providers = $state<Provider[]>([])
+  updates = $state.raw<ProviderUpdates>({ enabled: true, checking: false, rows: [] })
+  /** Providers with a newer version, whether or not hwork can install it. */
+  outdated = $derived(this.updates.enabled ? this.updates.rows.filter((row) => row.behind) : [])
   resources = $state<Resource[]>([])
   interactions = $state<Interaction[]>([])
   toasts = $state<Toast[]>([])
@@ -125,6 +129,7 @@ class App extends Chat {
       void this.loadProviders()
       void this.loadResources()
       void this.checkLimits()
+      void this.checkUpdates()
     } catch (error) {
       this.failure = (error as Error).message
     }
@@ -134,7 +139,9 @@ class App extends Chat {
     const stop = listen((frame: any) => this.receive(frame))
     const clock = setInterval(() => (this.now = Date.now()), 15000)
     const visible = () =>
-      document.visibilityState === 'visible' && this.ready && void this.checkLimits()
+      document.visibilityState === 'visible' &&
+      this.ready &&
+      void (this.checkLimits(), this.checkUpdates())
     const limits = setInterval(visible, 300000)
     document.addEventListener('visibilitychange', visible)
     return () => {
@@ -201,6 +208,66 @@ class App extends Chat {
     )
   }
 
+  /** The runtime looks once an hour, so this is cheap to call. */
+  async checkUpdates(force = false) {
+    try {
+      this.#updated(await call('providers', 'updates', { op: 'check', force }))
+    } catch (error) {
+      if (force) this.error(error)
+    }
+  }
+  async updateProvider(provider: number, op: 'start' | 'cancel' = 'start') {
+    try {
+      this.#updated(await call('providers', 'updates', { op, provider }))
+    } catch (error) {
+      this.error(error)
+    }
+  }
+  async updateProviders() {
+    for (const row of this.outdated)
+      if (row.canUpdate && !row.state?.active) await this.updateProvider(row.provider)
+  }
+  #updated(next: ProviderUpdates) {
+    const before = this.updates
+    this.updates = next
+    for (const { provider, current, state } of next.rows) {
+      if (state?.active || !before.rows.find((row) => row.provider === provider)?.state?.active)
+        continue
+      const name = providerNames[provider]
+      if (state?.phase === 'done') {
+        this.toast(name + ' updated to ' + current, 'success')
+        void this.loadProviders()
+      } else if (state?.phase === 'failed' && this.settingsPage !== 'providers')
+        this.toast(name + ' could not be updated', 'error', {
+          label: 'Details',
+          run: () => (this.settingsPage = 'providers')
+        })
+    }
+    this.#announce()
+  }
+  /** Mentions each version once. The status bar keeps showing it until it is installed. */
+  #announce() {
+    const fresh = this.outdated.filter((row) => row.canUpdate && !row.state)
+    const key = 'hwork.updates.v1'
+    try {
+      const seen = JSON.parse(localStorage.getItem(key) ?? '{}')
+      if (fresh.every((row) => seen[row.provider] === row.latest)) return
+      for (const row of fresh) seen[row.provider] = row.latest
+      localStorage.setItem(key, JSON.stringify(seen))
+    } catch {
+      return
+    }
+    if (this.settingsPage === 'providers') return
+    const [first] = fresh
+    this.toast(
+      fresh.length === 1
+        ? providerNames[first.provider] + ' ' + first.latest + ' is available'
+        : 'Updates for ' + fresh.map((row) => providerNames[row.provider]).join(', '),
+      'info',
+      { label: 'View', run: () => (this.settingsPage = 'providers') }
+    )
+  }
+
   async loadResources() {
     const [servers, databases] = await Promise.all([
       call('servers', 'list').catch(() => []),
@@ -209,6 +276,7 @@ class App extends Chat {
     this.resources = [
       ...servers.map((s: any) => ({
         kind: 'servers' as const,
+        protocol: s.protocol,
         id: s.id,
         name: s.name,
         environment: s.environment ?? 'none',
@@ -306,6 +374,8 @@ class App extends Chat {
         return this.queueList()
       case 'projects':
         return void this.loadProjects()
+      case 'provider-updates':
+        return this.#updated(frame.value)
       case 'servers':
       case 'databases':
         return void this.loadResources()
@@ -326,6 +396,7 @@ class App extends Chat {
         this.update(frame)
         void this.loadProjects()
         void this.loadResources()
+        void this.checkUpdates()
         void this.refresh().catch(() => {})
         void call('ui', 'pending').then(
           (pending) => (this.interactions = pending),

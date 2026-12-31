@@ -92,6 +92,12 @@ export const entries: {
   },
   {
     page: 'providers',
+    id: 'provider-updates',
+    label: 'Check for provider updates',
+    words: 'upgrade new version cli install latest automatic npm'
+  },
+  {
+    page: 'providers',
     id: 'more-providers',
     label: 'More providers',
     words: 'antigravity gemini grok kiro pi fx cursor muse copilot devin droid kimi omp acp cli install'

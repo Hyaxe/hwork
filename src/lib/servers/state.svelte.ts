@@ -5,12 +5,16 @@ import { app } from '$lib/app/app.svelte'
 import { Asker } from '$lib/terminal/asker.svelte'
 import { TerminalCore } from '$lib/terminal/core.svelte'
 import { blank, formatAddress, join, parent, type Address } from './address'
+import { sizeOf, type Desktop } from './desktop.svelte'
 import { explain, explainFile } from './problems'
+import { hasFiles, hasShell } from './protocols'
 import type {
   Auth,
   Draft,
   Entry,
   FileTab,
+  DesktopTab,
+  FilesTab,
   Layout,
   Problem,
   Server,
@@ -298,6 +302,12 @@ class Servers {
   quick = $state<Auth>('password')
   dialog = $state<{ kind: 'edit'; draft: Draft } | { kind: 'import' } | null>(null)
   readonly shells = new SvelteMap<string, Shell>()
+  /** Servers without terminals that are connecting or could not. */
+  readonly links = new SvelteMap<string, { phase: 'connecting' | 'failed'; problem?: Problem }>()
+  /** Why each remote desktop closed by itself, until it opens again. */
+  readonly endings = new SvelteMap<string, Problem>()
+  /** The remote desktop on screen. */
+  desktop = $state.raw<Desktop>()
   /** Plain maps: views reach these through their own reactive fields. */
   readonly browsers = new Map<string, Browser>()
   readonly documents = new Map<string, Document>()
@@ -309,7 +319,11 @@ class Servers {
   /** The server that the files pane and the tunnels belong to. */
   current = $derived(
     this.find(
-      this.tab?.kind === 'file' ? this.tab.server : this.tab ? (this.shell?.server ?? '') : this.picked
+      this.tab && this.tab.kind !== 'terminal'
+        ? this.tab.server
+        : this.tab
+          ? (this.shell?.server ?? '')
+          : this.picked
     )
   )
   /** What each terminal tab is called: its server, numbered from the second one on. */
@@ -373,7 +387,7 @@ class Servers {
   connecting(id: string) {
     for (const shell of this.shells.values())
       if (shell.server === id && shell.phase === 'connecting') return true
-    return false
+    return this.links.get(id)?.phase === 'connecting'
   }
 
   start() {
@@ -483,7 +497,7 @@ class Servers {
     }
     const tabs: Tab[] = []
     for (const tab of saved.tabs ?? []) {
-      if (tab.kind === 'file') {
+      if (tab.kind !== 'terminal') {
         if (this.find(tab.server)) tabs.push(tab)
         continue
       }
@@ -648,8 +662,55 @@ class Servers {
     }
   }
 
-  /** Opens a new tab with its own shell on a server. */
+  /** Connects a server without terminals, whose files or desktop show in a tab. */
+  async link(id: string) {
+    if (this.find(id)?.connected) return true
+    if (this.links.get(id)?.phase === 'connecting') return false
+    this.links.set(id, { phase: 'connecting' })
+    this.endings.delete(id)
+    const entry = this.links.get(id)
+    try {
+      await tick()
+      // A desktop starts as large as the pane that waits for it.
+      const pane = document.querySelector('[data-desktop]')
+      await call('servers', 'connect', { id, size: pane ? sizeOf(pane) : undefined })
+      if (this.links.get(id) === entry) this.links.delete(id)
+      await this.refresh()
+      return true
+    } catch (error) {
+      // A cancelled attempt also fails, and has nothing to say.
+      if (this.links.get(id) === entry)
+        this.links.set(id, { phase: 'failed', problem: explain(error, this.find(id)) })
+      return false
+    }
+  }
+  async unlink(id: string) {
+    this.links.delete(id)
+    await call('servers', 'disconnect', { id }).catch(() => {})
+    await this.refresh()
+  }
+  /** Connects again without leaving the open tab, unless there is something to see to. */
+  async reconnect(id: string) {
+    if (hasShell(this.find(id)) || !(await this.link(id))) await this.launch(id)
+  }
+
+  /** Opens what a server offers: a new shell, its files or its desktop. */
   async launch(id: string) {
+    const server = this.find(id)
+    if (server && !hasShell(server)) {
+      const kind = hasFiles(server) ? 'files' : 'desktop'
+      const open = this.tabs.find((tab) => tab.kind === kind && tab.server === id)
+      const tab: FilesTab | DesktopTab = { id: uid(), kind, server: id }
+      if (!open)
+        this.tabs.splice(
+          this.tabs.findIndex((t) => t.id === this.active) + 1 || this.tabs.length,
+          0,
+          tab
+        )
+      this.show(open?.id ?? tab.id)
+      if (this.links.get(id)?.phase !== 'connecting') await this.link(id)
+      return
+    }
     const shell = new Shell(id)
     this.shells.set(shell.key, shell)
     const tab: TerminalTab = {
@@ -716,7 +777,8 @@ class Servers {
   /** Shows a server: its latest tab, or its overview when nothing is open. */
   pick(id: string) {
     this.picked = id
-    const server = (tab: Tab) => (tab.kind === 'file' ? tab.server : this.shells.get(tab.focus)?.server)
+    const server = (tab: Tab) =>
+      tab.kind === 'terminal' ? this.shells.get(tab.focus)?.server : tab.server
     if (this.tab && server(this.tab) === id) return
     this.active = this.tabs.findLast((tab) => server(tab) === id)?.id ?? ''
     this.remember()
@@ -813,7 +875,7 @@ class Servers {
     const server = this.find(id)
     if (!server?.connected || server.terminals.some((t) => t.id !== closed) || this.connecting(id))
       return
-    if (this.tabs.some((tab) => tab.kind === 'file' && tab.server === id)) return
+    if (this.tabs.some((tab) => tab.kind !== 'terminal' && tab.server === id)) return
     if (server.tunnels.length) return app.toast(`${server.name} stays connected for its tunnels.`)
     await call('servers', 'disconnect', { id }).catch(() => {})
   }
@@ -826,6 +888,7 @@ class Servers {
     }
     const file = this.documents.get(tab.id)
     if (
+      tab.kind === 'file' &&
       file?.dirty &&
       !(await this.asker.ask({
         title: 'Discard your changes?',
@@ -837,6 +900,11 @@ class Servers {
       return
     this.picked = tab.server
     this.#removeTab(id)
+    if (tab.kind !== 'file') {
+      this.endings.delete(tab.server)
+      if (this.links.get(tab.server)?.phase === 'connecting') await this.unlink(tab.server)
+      else this.links.delete(tab.server)
+    }
     this.documents.delete(tab.id)
     this.remember()
     await this.#release(tab.server)
@@ -906,10 +974,12 @@ class Servers {
   editProfile(id: string, copy = false) {
     const row = this.find(id)
     if (!row) return
-    const { name, host, port, username, auth, jumpId, folder, environment } = row
+    const { name, protocol, security, host, port, username, auth, jumpId, folder, environment } = row
     this.create({
       ...(copy ? {} : { id }),
       name: copy ? name + ' copy' : name,
+      protocol,
+      security,
       host,
       port,
       username,
@@ -923,13 +993,16 @@ class Servers {
   }
   /** Saves an address typed into the search field and connects to it. */
   async quickConnect(address: Address, auth: Auth) {
-    this.quick = auth
+    const { protocol = 'ssh', security = null } = address
+    if (protocol === 'ssh') this.quick = auth
     const known = this.visible.find(
       (s) =>
         s.host === address.host &&
         s.port === address.port &&
         s.username === address.username &&
         s.auth === auth &&
+        s.protocol === protocol &&
+        s.security === security &&
         !s.jumpId
     )
     if (known) return this.openServer(known.id)
@@ -949,6 +1022,7 @@ class Servers {
   async disconnect(id: string) {
     for (const shell of this.shells.values())
       if (shell.server === id && shell.phase === 'connecting') void this.cancel(shell.key)
+    this.links.delete(id)
     await call('servers', 'disconnect', { id }).catch((error) => app.error(error))
     await this.refresh()
   }
@@ -983,7 +1057,7 @@ class Servers {
     const ok = await this.asker.ask({
       title: `Remove ${row.name}?`,
       detail:
-        'Its tabs close and hwork forgets the trusted key, saved password and tunnels. Nothing changes on the server.',
+        'Its tabs close and hwork forgets what it saved about it: password, trusted key and tunnels. Nothing changes on the server.',
       confirm: 'Remove server',
       tone: 'danger'
     })
@@ -1011,11 +1085,12 @@ class Servers {
 
   /* Calls from the rest of the app */
 
-  /** Shows a server and connects to it when it has no terminal yet. */
+  /** Shows a server and connects to it when it has no terminal yet. Only SSH servers return a shell. */
   async openServer(id: string): Promise<Shell | undefined> {
     await this.start()
     if (!this.find(id)) return void app.toast('That server is no longer saved.', 'error')
     app.go('servers')
+    if (!hasShell(this.find(id))) return void (await this.launch(id))
     if (this.shell?.server !== id) {
       const tab = this.tabs.findLast(
         (t) =>
@@ -1045,7 +1120,7 @@ class Servers {
   /** Shows a remote folder beside the terminal. A file opens in a tab next to its folder. */
   async openPath(id: string, path: string) {
     const shell = await this.openServer(id)
-    if (shell?.phase !== 'live') return
+    if (hasShell(this.find(id)) ? shell?.phase !== 'live' : !this.find(id)?.connected) return
     this.filesOpen = true
     const browser = this.browser(id)
     if (await browser.open(path)) return

@@ -189,4 +189,28 @@ function useReset() {
   accounts[0].resets--
   return 'reset'
 }
-module.exports = { useReset, files, project, prompts, summary, limits, accounts }
+/** Synthetic versions. The last one belongs to an install that hwork cannot update. */
+function updater() {
+  const versions = [
+    ['0.180.0', '0.182.1', 'npm install -g @openai/codex@latest'],
+    ['2.1.4', '2.1.9', 'claude update'],
+    ['1.4.0', '1.5.2', 'npm install -g @opencode/cli@latest'],
+    undefined,
+    ['0.9.1', '0.9.3']
+  ]
+  return {
+    plan: (index) =>
+      versions[index] && {
+        current: versions[index][0],
+        latest: () => versions[index][1],
+        command: versions[index][2],
+        run: versions[index][2] && { index }
+      },
+    async install({ index }) {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      versions[index][0] = versions[index][1]
+      return { code: 0, output: '' }
+    }
+  }
+}
+module.exports = { updater, useReset, files, project, prompts, summary, limits, accounts }

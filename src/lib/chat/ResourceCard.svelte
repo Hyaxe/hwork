@@ -51,7 +51,13 @@
         >Not allowed</span
       >{/if}
     <Button variant="ghost" size="xs" class="ml-auto" onclick={openResource}
-      >{resource.kind === 'databases' ? 'Open query' : 'Open terminal'}<Up /></Button
+      >{resource.kind === 'databases'
+        ? 'Open query'
+        : (known?.protocol ?? 'ssh') === 'ssh'
+          ? 'Open terminal'
+          : known?.protocol === 'rdp'
+            ? 'Open desktop'
+            : 'Open files'}<Up /></Button
     >
   </header>
   {#if statement}

@@ -38,4 +38,6 @@ The [terminal](terminal.md) is a per-project Windows process retained independen
 
 The Databases area runs the [Antares SQL](../vendor/antares/README.md) engine, bundled by `scripts/build-engine.mjs`, in a child process with one session per connection. Chats use the separate read-limited runner.
 
+Each [remote desktop](servers.md#ftp-sftp-and-remote-desktop) runs in a worker thread of the runtime. Its pictures reach the windows over a WebSocket of their own, so they never delay the requests on /ws.
+
 The Windows packaging script copies the installed Electron runtime, the static renderer, desktop service code and production dependencies from the lockfile into a fresh artifacts folder. `scripts/installer.cjs` wraps that folder in a [setup program](installer.md). It uses the same application profile name as the checkout. Each package smoke uses separate temporary userData and runs without a real provider or an active shell.

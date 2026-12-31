@@ -40,8 +40,33 @@ async function delegateSamples(o) {
   }
   return samples.length
 }
+/** Looks at the simulated desktop, types in it or clicks on its first icon. */
+function desktopSample(o, topic, call) {
+  const text = /^(?:type|write)\s+(.+)$/i.exec(topic)?.[1]
+  const [name, args] = text
+    ? ['desktop_type', { text }]
+    : /\bclick\b/i.test(topic)
+      ? ['desktop_click', { x: 50, y: 46, target: 'Reports icon' }]
+      : ['desktop_screenshot', { save: true }]
+  return {
+    name,
+    input: { resource: o.server, ...args },
+    async result() {
+      if (name === 'desktop_click') {
+        const seen = await call('desktop_screenshot')
+        if (seen.isError) return seen
+      }
+      return call(name, args)
+    },
+    say: (output, isError) =>
+      isError
+        ? output
+        : 'This is what the desktop shows.' +
+          (/!\[[^\]]*\]\([^)\n]+\)/.exec(output)?.[0].replace(/^/, '\n\n') ?? ' The step is done.')
+  }
+}
 /** A chat beside a server types through the real tools too, with the approvals they ask for. */
-async function terminalSample(o, topic, signal) {
+async function serverSample(o, topic, signal) {
   const call = async (name, args) => {
     const response = await fetch(o.endpoint.url, {
       method: 'POST',
@@ -56,6 +81,10 @@ async function terminalSample(o, topic, signal) {
     })
     return (await response.json()).result
   }
+  const listed = (await call('list_resources', { resource: undefined })).content[0].text
+  const resources = JSON.parse(listed.slice(listed.indexOf('\n')))
+  if (resources.find((row) => row.id === o.server)?.protocol === 'rdp')
+    return desktopSample(o, topic, call)
   const typed = /^(?:run|type|execute)\s+`?([^`]+)`?$/i.exec(topic)?.[1]
   const command =
     typed ??
@@ -106,7 +135,7 @@ function start(o, sink) {
     }
     const topic = prompt.split('\n').at(-1).slice(0, 90)
     if (o.server && o.endpoint) {
-      const { name, input, result } = await terminalSample(o, topic, halt.signal)
+      const { name, input, result, say } = await serverSample(o, topic, halt.signal)
       const fields = { server: 'hwork', name, input }
       item('tool', { ...fields, output: '' }, 'running', 'typed')
       const { isError, content } = await result()
@@ -115,11 +144,13 @@ function start(o, sink) {
       item('tool', { ...fields, output }, isError ? 'failed' : 'done', 'typed')
       await stream(
         'text',
-        isError
-          ? 'I did not run it. You can type it yourself:\n\n```sh\n' + (input.command ?? '') + '\n```'
-          : /still running/.test(output)
-            ? 'It is still running in the terminal. Press Ctrl+C there to stop it.'
-            : 'That is what the server reports. Nothing needs attention.'
+        say
+          ? say(output, isError)
+          : isError
+            ? 'I did not run it. You can type it yourself:\n\n```sh\n' + (input.command ?? '') + '\n```'
+            : /still running/.test(output)
+              ? 'It is still running in the terminal. Press Ctrl+C there to stop it.'
+              : 'That is what the server reports. Nothing needs attention.'
       )
       return stop || sink({ event: 'complete' })
     }

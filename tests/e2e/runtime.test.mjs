@@ -267,6 +267,53 @@ test('a chat beside a server runs an approved command in a terminal of its own',
   })
 })
 
+test('a chat beside a remote desktop shows where it acts and stops when the person does', async () => {
+  await withDemo(async (page) => {
+    await page.locator('nav[aria-label="Areas"] button').filter({ hasText: 'Servers' }).click()
+    const list = page.locator('nav[aria-label="Servers"]')
+    await list.getByText('Orbit Desktop', { exact: true }).dblclick()
+    const desktop = page.getByLabel('Desktop of Orbit Desktop')
+    await desktop.waitFor()
+    await page.getByRole('button', { name: 'Server chat' }).click()
+    const pane = page.locator('[data-server-chat]')
+    const editor = pane.locator('[data-composer]')
+    const notice = page.locator('[data-desktop] [role=status]')
+    // The desktop follows the size of its pane, which the chat has just changed.
+    await page.waitForTimeout(700)
+
+    await editor.fill('Take a screenshot')
+    await editor.press('Enter')
+    await pane.getByRole('region', { name: 'Look at Orbit Desktop?' }).waitFor()
+    await notice.getByText('waits for your answer').waitFor()
+    await editor.press('2')
+    await pane.getByRole('button', { name: 'Access to Orbit Desktop: Can look' }).waitFor()
+    const picture = pane.locator('img[alt="Desktop"]')
+    await picture.waitFor()
+    assert.ok(await picture.evaluate((img) => img.decode().then(() => img.naturalWidth > 200)))
+
+    await editor.fill('Click on reports')
+    await editor.press('Enter')
+    await pane.getByRole('region', { name: 'Click on Orbit Desktop?' }).waitFor()
+    const spot = await page.locator('[data-spot]').boundingBox()
+    const box = await desktop.boundingBox()
+    assert.ok(Math.abs(spot.x + spot.width / 2 - box.x - 50) < 3)
+    assert.ok(Math.abs(spot.y + spot.height / 2 - box.y - 46) < 3)
+    await editor.press('3')
+    await page.locator('[data-spot]').waitFor({ state: 'detached' })
+    await pane.getByText(/denied/).waitFor()
+
+    await pane.getByRole('button', { name: 'Access to Orbit Desktop: Can look' }).click()
+    await page.getByRole('menuitemradio', { name: /^Can control/ }).click()
+    await pane.getByRole('button', { name: 'Access to Orbit Desktop: Can control' }).waitFor()
+    await editor.fill('type hello')
+    await editor.press('Enter')
+    await notice.getByText('is using this desktop').waitFor()
+    await notice.getByRole('button', { name: 'Stop' }).click()
+    await pane.getByText(/took over this desktop/).waitFor()
+    await notice.waitFor({ state: 'detached' })
+  })
+})
+
 test('access to many servers is found by typing and stays at the top', async () => {
   await withDemo(async (page) => {
     await page.evaluate(async () => {
@@ -287,14 +334,14 @@ test('access to many servers is found by typing and stays at the top', async () 
     await page.locator('[aria-label="New thread"]').first().click()
     await page.getByText('Servers and databases', { exact: true }).click()
     const rows = page.locator('[data-resource]')
-    await page.getByRole('button', { name: 'Show all 15' }).waitFor()
+    await page.getByRole('button', { name: 'Show all 18' }).waitFor()
     await page.getByLabel('Find a server or database').fill('europe worker-13')
     await page.waitForFunction(() => document.querySelectorAll('[data-resource]').length === 1)
     await page.getByLabel('Access to worker-13').click()
     await page.getByRole('option', { name: 'Can read' }).click()
     await page.getByRole('heading', { name: 'In use' }).waitFor()
     await page.getByLabel('Find a server or database').fill('')
-    await page.getByRole('button', { name: 'Show all 14' }).waitFor()
+    await page.getByRole('button', { name: 'Show all 17' }).waitFor()
     assert.match(await rows.first().innerText(), /worker-13[^]*left[^]*Can read/)
   })
 })
@@ -371,5 +418,98 @@ test('a picture on a server opens in its tab and in the large view', async () =>
     await page.keyboard.press('Escape')
     assert.equal(await page.getByRole('button', { name: 'Saved' }).count(), 0)
     if (process.env.HWORK_SHOT) await page.screenshot({ path: process.env.HWORK_SHOT })
+  })
+})
+
+test('FTP and SFTP folders open in a tab and a remote desktop too', async () => {
+  await withDemo(async (page) => {
+    await page.locator('nav[aria-label="Areas"] button').filter({ hasText: 'Servers' }).click()
+    const list = page.locator('nav[aria-label="Servers"]')
+    const main = page.locator('section[aria-label="Servers"]')
+    const files = page.getByRole('listbox', { name: 'Remote files' })
+
+    await list.getByText('Orbit Media', { exact: true }).dblclick()
+    await files.getByText('public', { exact: true }).dblclick()
+    await files.getByText('robots.txt', { exact: true }).dblclick()
+    await page.locator('.cm-content').getByText('User-agent').waitFor()
+    assert.equal(await main.getByRole('button', { name: 'Server chat' }).count(), 0)
+    assert.equal(await main.getByRole('button', { name: 'Live stats' }).count(), 0)
+
+    await list.getByText('Orbit Backups', { exact: true }).dblclick()
+    await files.getByText('README.txt', { exact: true }).waitFor()
+
+    await list.getByText('Orbit Desktop', { exact: true }).dblclick()
+    const desktop = main.getByLabel('Desktop of Orbit Desktop')
+    await desktop.waitFor()
+    /** Whether the picture fills the tab, and a sum that changes with it. */
+    const look = () =>
+      desktop.evaluate((canvas) => {
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+        const { clientWidth, clientHeight } = canvas.parentElement
+        return {
+          fits: Math.abs(canvas.width - clientWidth) < 2 && canvas.height === clientHeight,
+          sum: data.reduce((sum, value, at) => (sum * 31 + value + at) | 0, 0)
+        }
+      })
+    async function changes(from) {
+      for (let tries = 0; tries < 50; tries++) {
+        const now = await look()
+        if (now.fits && now.sum !== from) return now.sum
+        await page.waitForTimeout(100)
+      }
+      throw Error('The desktop did not change.')
+    }
+    const first = await changes()
+    await page.keyboard.type('hello')
+    const typed = await changes(first)
+    const box = await desktop.boundingBox()
+    await page.mouse.move(box.x + 300, box.y + 105)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 360, box.y + 160, { steps: 4 })
+    await page.mouse.up()
+    const moved = await changes(typed)
+    await page.setViewportSize({ width: 1200, height: 760 })
+    await changes(moved)
+    await main.getByRole('button', { name: 'Send Ctrl Alt Del' }).waitFor()
+    // Another tab stops the pictures, and the whole desktop is there on the way back.
+    await main.getByRole('tab', { name: 'Orbit Backups' }).click()
+    await main.getByRole('tab', { name: 'Orbit Desktop' }).click()
+    await changes()
+    await main.getByRole('button', { name: 'Close Orbit Desktop' }).click()
+    await list.getByText('Orbit Desktop', { exact: true }).click()
+    await main.getByText('Not connected', { exact: true }).waitFor()
+
+    await page.getByRole('button', { name: 'Add server' }).click()
+    await page.getByRole('menuitem', { name: 'New server' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Paste an SSH command or an address').fill('ftps://web@example.invalid')
+    assert.equal(await dialog.getByLabel('Port').inputValue(), '990')
+    await dialog.getByLabel('Encryption').click()
+    await page.getByRole('option', { name: 'TLS', exact: true }).click()
+    assert.equal(await dialog.getByLabel('Port').inputValue(), '21')
+    await dialog.getByLabel('Type', { exact: true }).click()
+    await page.getByRole('option', { name: 'Remote Desktop (RDP)' }).click()
+    assert.equal(await dialog.getByLabel('Port').inputValue(), '3389')
+  })
+})
+
+test('a provider is updated from Settings and manual installs show what to do', async () => {
+  await withDemo(async (page) => {
+    await page.locator('footer button[title^="New version"]').click()
+    const codex = page.getByRole('region', { name: 'Codex' })
+    const opencode = page.getByRole('region', { name: 'OpenCode' })
+    // The demo thread of Codex waits for an approval.
+    await codex.getByRole('button', { name: 'Update Codex to 0.182.1' }).click()
+    await codex.getByText('Waiting for 1 reply').waitFor()
+    await opencode.getByRole('button', { name: 'Update OpenCode to 1.5.2' }).click()
+    await opencode.getByText('Updating to 1.5.2').waitFor()
+    await page.getByText('OpenCode updated to 1.5.2').waitFor()
+    assert.equal(await opencode.getByRole('button', { name: /^Update/ }).count(), 0)
+    await codex.getByRole('button', { name: 'Cancel the update of Codex' }).click()
+    await codex.getByRole('button', { name: 'Update Codex to 0.182.1' }).waitFor()
+    await page.getByText('0.9.3 available').click()
+    await page
+      .getByText('Update it with the tool that installed it, then select Check again.')
+      .waitFor()
   })
 })

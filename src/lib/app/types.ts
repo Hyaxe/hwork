@@ -157,6 +157,23 @@ export type Provider = {
   error?: string
   command?: string
 }
+export type ProviderUpdate = {
+  provider: number
+  current: string
+  latest: string | null
+  behind: boolean
+  /** Without it the person updates with `command` or the tool that installed the CLI. */
+  canUpdate: boolean
+  command?: string
+  state: {
+    phase: 'queued' | 'waiting' | 'installing' | 'done' | 'failed'
+    active: boolean
+    /** Replies that have to finish first. */
+    replies?: number
+    error?: string
+  } | null
+}
+export type ProviderUpdates = { enabled: boolean; checking: boolean; rows: ProviderUpdate[] }
 export type Grant = {
   thread: string
   kind: 'servers' | 'databases'
@@ -165,6 +182,8 @@ export type Grant = {
   expires: number
 }
 export type Resource = ResourceRef & {
+  /** Only for servers. */
+  protocol?: 'ssh' | 'sftp' | 'ftp' | 'rdp'
   environment: string
   detail: string
   connected?: boolean
