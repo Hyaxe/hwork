@@ -58,7 +58,7 @@ Grok, Fx, Antigravity, Kiro, Pi and local ACP configurations have synthetic CLI 
 
 ## Attached text and terminal colours
 
-Cards for attached text, code colours in messages, the login text of later shells and terminal colours were tested with unit tests, the loopback SSH demo and headless Edge. The demo imitates how sshd prints the login text once per connection. No real server was used.
+Cards for attached text, code colours in messages, the login text of later shells and terminal colours were tested with unit tests, the loopback SSH demo and headless Edge. The demo imitates how sshd prints the login text once per connection. No real server was used. The grid for attached rows was checked in a headless browser with a synthetic table of 20 columns.
 
 ## Limits and titles
 

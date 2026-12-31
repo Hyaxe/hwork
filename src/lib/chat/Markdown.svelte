@@ -152,6 +152,8 @@
     padding: 0.42em 1.4em 0.42em 0;
     text-align: left;
     vertical-align: top;
+    /* Wide tables scroll. Breaking anywhere would squeeze every column to a few letters. */
+    overflow-wrap: break-word;
   }
   .markdown :global(:is(th, td)[align='right']) {
     text-align: right;

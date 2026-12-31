@@ -84,4 +84,4 @@ An empty thread shows `Sky.svelte` behind the composer: dithered clouds, stars a
 
 Settled threads live in a dock at the bottom of the sidebar with a scroll of its own. It takes at most half of the height, starts closed and remembers its state. A filter looks inside closed groups.
 
-Attached text is a card with an icon, a name and its size: compact in the composer, with a short excerpt in a sent message. Code in messages, commands and approvals uses the colours of `src/lib/code/theme.ts`. Terminal excerpts use the colours of the terminal.
+Attached text is a card with an icon, a name and its size: compact in the composer, with a short excerpt in a sent message. Attached rows open as a grid with a fixed header and row numbers that scrolls both ways, with long values cut and shown in full on hover. Tables in replies scroll sideways instead of breaking words. Code in messages, commands and approvals uses the colours of `src/lib/code/theme.ts`. Terminal excerpts use the colours of the terminal.

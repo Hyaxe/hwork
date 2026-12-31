@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compose, fences, guess, pack, summary, unpack } from '../src/lib/chat/snippet.ts'
+import { compose, fences, guess, pack, sheet, summary, unpack } from '../src/lib/chat/snippet.ts'
+import { markdown } from '../src/lib/databases/sql.ts'
 
 const card = { kind: 'terminal', title: 'Terminal output from Edge', lang: 'text', text: 'one\ntwo' }
 
@@ -44,4 +45,29 @@ test('queue lines, fences and unlabelled code', () => {
   assert.equal(guess('{"a":1}'), 'json')
   assert.equal(guess('SELECT 1 FROM t'), 'sql')
   assert.equal(guess('plain words'), undefined)
+})
+test('attached rows are read back from their Markdown table', () => {
+  const text = markdown(
+    ['id', 'a|b'],
+    [
+      [1, 'x|y'],
+      [null, ''],
+      [3, 'two\nlines']
+    ]
+  )
+  assert.deepEqual(sheet(text + '\n\nShowing 3 of 9 rows.'), {
+    columns: ['id', 'a|b'],
+    rows: [
+      ['1', 'x|y'],
+      ['NULL', ''],
+      ['3', 'two lines']
+    ],
+    note: 'Showing 3 of 9 rows.'
+  })
+  assert.deepEqual(sheet('| a | b |\n| --- | --- |\n| 1 |\n[the rest was left out]'), {
+    columns: ['a', 'b'],
+    rows: [['1', '']],
+    note: '[the rest was left out]'
+  })
+  assert.equal(sheet('- id int, primary key'), null)
 })

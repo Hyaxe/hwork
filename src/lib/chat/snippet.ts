@@ -43,6 +43,30 @@ export function unpack(message: string): { text: string; snippets: Snippet[] } {
 export const compose = (text: string, snippets: Snippet[]) =>
   snippets.length ? [text.trim(), ...snippets.map(pack)].filter(Boolean).join('\n\n') : text
 
+/** Rows read back from an attached Markdown table, with whatever was written below it. */
+export type Sheet = { columns: string[]; rows: string[][]; note: string }
+
+/** Reads a snippet that starts with a Markdown table. Null when it holds anything else. */
+export function sheet(text: string): Sheet | null {
+  const lines = text.split('\n')
+  if (!lines[0].startsWith('|') || !/^\|(?: *:?-+:? *\|)+ *$/.test(lines[1] ?? '')) return null
+  const cells = (line: string) =>
+    line
+      .trim()
+      .replace(/^\||(?<!\\)\|$/g, '')
+      .split(/(?<!\\)\|/)
+      .map((cell) => cell.trim().replace(/\\\|/g, '|'))
+  const columns = cells(lines[0])
+  let end = 2
+  while (lines[end]?.startsWith('|')) end++
+  // A table cut at the size limit can end inside a row, which then has fewer cells.
+  const rows = lines.slice(2, end).map((line) => {
+    const row = cells(line)
+    return columns.map((_, i) => row[i] ?? '')
+  })
+  return { columns, rows, note: lines.slice(end).join(' ').trim() }
+}
+
 /** One line for lists that have no room for a card, such as the queue. */
 export function summary(message: string) {
   const { text, snippets } = unpack(message)

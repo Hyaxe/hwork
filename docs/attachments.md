@@ -12,6 +12,6 @@ Run `node --test tests/attachments.test.mjs tests/provider-engine.test.mjs` for 
 
 ## Attached text
 
-Send to chat in terminals, server files, Files, Changes and Databases adds a card to the message instead of raw text. Click a card to read all of it, or remove it before sending. Cards stay in the draft, the queue and **Edit as new**. Nothing is shared before you send.
+Send to chat in terminals, server files, Files, Changes and Databases adds a card to the message instead of raw text. Click a card to read all of it (rows from a database open as a grid), or remove it before sending. Cards stay in the draft, the queue and **Edit as new**. Nothing is shared before you send.
 
 A card travels inside the prompt, after the typed text, as a fenced block: ```` ```text attached="Terminal output from Orbit Edge" kind=terminal ````. Kinds are terminal, code, query, data and error. Every provider receives it as plain Markdown, and the interface turns it back into a card (`src/lib/chat/snippet.ts`). A card holds up to 40,000 characters. Longer terminal output keeps its end, everything else its start, with a note. It is a copy: later changes to the file or terminal do not reach it.
