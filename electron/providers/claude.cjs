@@ -1,5 +1,4 @@
-﻿const { embeds } = require('../agent/orchestration.cjs')
-const { wire } = require('./wire.cjs')
+﻿const { wire } = require('./wire.cjs')
 const { reason } = require('./errors.cjs')
 const { randomUUID } = require('node:crypto')
 const { items, clip, questions, answers, file } = require('./items.cjs')
@@ -20,7 +19,8 @@ function start(o, sink) {
     '--permission-mode',
     mode
   ]
-  args.push('--append-system-prompt', embeds)
+  // Claude keeps the text a session began with, and takes a newer one when it compacts.
+  if (o.instructions) args.push('--append-system-prompt', o.instructions)
   if (o.resume) args.push('--resume', o.resume)
   if (o.model) args.push('--model', o.model)
   if (o.effort) args.push('--effort', o.effort)

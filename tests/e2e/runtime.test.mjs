@@ -120,6 +120,10 @@ test('a link to a file opens it at its line, and one outside the project says so
       .waitFor()
     await reply.getByRole('link', { name: 'Outside' }).click()
     await page.getByText('That file is outside this project.').waitFor()
+
+    await page.locator('[aria-label="Thread actions"]').click()
+    await page.getByRole('menuitem', { name: 'View instructions' }).click()
+    await page.getByRole('dialog').getByText('You run inside hwork').waitFor()
   })
 })
 

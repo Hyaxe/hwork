@@ -113,9 +113,11 @@ Provider IDs are append-only indexes into `electron/providers/names.json`. Codex
 
 `electron/providers/{codex,claude,opencode,acp,pi}.cjs` export `start(options, sink)` returning `{ send, steer, interrupt, respond, close }`. A session stays alive between turns and closes after an idle period. `sink` receives items, deltas, requests, usage, limits and completion in the shapes above.
 
+`options.instructions` is what hwork tells the model of a chat, composed in `electron/agent/instructions.cjs`. `workspace.instructions { id }` returns the same text for the interface. See [providers](providers.md#instructions) for how each one receives it.
+
 ## Agent access to resources
 
-`electron/agent/index.cjs` exports `createAgentTools({ root, servers, databases, ask })` returning `{ handle(req, res), endpoint(thread, turn), grants(action, payload), close() }`. It is an MCP server over streamable HTTP mounted at `/mcp/`, with a bearer token per thread run.
+`electron/agent/index.cjs` exports `createAgentTools({ root, servers, databases, ask })` returning `{ handle(req, res), endpoint(thread, turn, instructions?), grants(action, payload), close() }`. It is an MCP server over streamable HTTP mounted at `/mcp/`, with a bearer token per thread run.
 
 - Tools: `list_resources`, `db_schema`, `db_query`, `db_execute`, `ssh_run`, `ssh_read_file`, `ssh_list_files`, `terminal_run`, `terminal_read`, `terminal_input`, `desktop_screenshot`, `desktop_click`, `desktop_drag`, `desktop_type`, `desktop_key`, `desktop_scroll`. The terminal ones type in a shell the person can see. See [Servers](servers.md#chat-beside-a-server). On SFTP and FTP servers only `ssh_read_file` and `ssh_list_files` work. The desktop ones work on [remote desktops](servers.md#chat-beside-a-remote-desktop), where nothing else does. They answer with a text and an `image` block.
 - A grant is `{ thread, kind, resource, level: 'read'|'write', expires }`. Every call checks thread, resource, level, expiry and that the connection is unchanged.

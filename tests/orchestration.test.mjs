@@ -106,7 +106,8 @@ async function setup(t, options = {}) {
 test('a chat puts another model to work and receives its report once', async (t) => {
   const { ws, turns, until, rpc, call, begin, load } = await setup(t)
   const { id, turn } = await begin()
-  assert.match((await rpc(turn, 'initialize', {})).instructions, /delegate_task/)
+  assert.match(turn.o.instructions, /delegate_task/)
+  assert.equal((await rpc(turn, 'initialize', {})).instructions, undefined, 'Codex has them already')
   const { agents, you } = await call(turn, 'list_agents')
   assert.equal(you.access, 'edits')
   assert.ok(agents.find((x) => x.provider === 'claude').models.length)

@@ -7,7 +7,8 @@
   import Check from '@lucide/svelte/icons/check'
   import Refresh from '@lucide/svelte/icons/rotate-ccw'
   import Archive from '@lucide/svelte/icons/archive'
-  import { Button, DropdownMenu, Kbd, Skeleton, Tip } from '$lib/ui'
+  import Text from '@lucide/svelte/icons/scroll-text'
+  import { Button, Dialog, DropdownMenu, Kbd, Skeleton, Tip } from '$lib/ui'
   import { call } from '$lib/api'
   import { preferences } from '$lib/settings/preferences.svelte'
   import { app } from '$lib/app/app.svelte'
@@ -24,6 +25,9 @@
   /** Height of the whole view. What grows inside the composer is measured against it. */
   let pane = $state(0)
   let git = $state<{ branch: string; added: number; removed: number; count: number }>()
+
+  /** What hwork tells the model of this thread. */
+  let instructions = $state<string>()
 
   const thread = $derived(app.thread)
   const turns = $derived(thread?.history.filter((t) => !t.task) ?? [])
@@ -160,6 +164,15 @@
                 app.toast('The next message starts a fresh provider session.')
               }}><Refresh />Start a fresh session</DropdownMenu.Item
             >
+            <DropdownMenu.Item
+              onSelect={async () => {
+                try {
+                  instructions = await call<string>('workspace', 'instructions', { id: thread!.id })
+                } catch (error) {
+                  app.error(error)
+                }
+              }}><Text />View instructions</DropdownMenu.Item
+            >
             {#if !app.owner}<DropdownMenu.Separator />
               <DropdownMenu.Item disabled={!!app.running} onSelect={() => app.archive(app.current!)}
                 ><Archive />Archive<Kbd keys={preferences.keys('archive')} /></DropdownMenu.Item
@@ -209,3 +222,15 @@
   {/if}
 </section>
 {#if app.panelTab && thread}<SidePanel />{/if}
+{#if instructions !== undefined}
+  <Dialog
+    title="Instructions"
+    description="What hwork tells the model of this thread, besides your messages. A chat that is already going can keep an earlier version until its provider compacts it."
+    close={() => (instructions = undefined)}
+    class="w-[min(640px,calc(100vw-32px))]"
+  >
+    <div class="max-h-[60vh] overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap select-text">
+      {instructions || 'Nothing.'}
+    </div>
+  </Dialog>
+{/if}

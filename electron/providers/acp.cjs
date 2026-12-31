@@ -3,6 +3,7 @@ const { items, clip, patch, file } = require('./items.cjs')
 
 const { definitions, names, launchModes } = require('./registry.cjs')
 const { ProviderError, reason } = require('./errors.cjs')
+const { ahead } = require('../agent/instructions.cjs')
 
 function start(o, sink, env) {
   const agent = definitions[o.index]
@@ -20,6 +21,9 @@ function start(o, sink, env) {
   let sessionId,
     active = false,
     block = 0,
+    used = 0,
+    // OpenCode reads them from the tool server. Nothing says that the other agents do.
+    told = agent.tells === 'tools' && !!o.endpoint,
     last
   async function init() {
     const hello = await cli.rpc('initialize', {
@@ -223,7 +227,12 @@ function start(o, sink, env) {
     if (method !== 'session/update') return
     const u = p.update
     const type = u.sessionUpdate
-    if (type === 'usage_update') sink({ event: 'usage', context: { used: u.used, size: u.size } })
+    if (type === 'usage_update') {
+      // A context that shrinks this much was compacted, and the instructions may be gone with it.
+      if (u.used < used * 0.6 && agent.tells !== 'tools') told = false
+      used = u.used
+      sink({ event: 'usage', context: { used: u.used, size: u.size } })
+    }
     if (type === 'agent_message_chunk' || type === 'agent_thought_chunk') {
       const kind = type === 'agent_message_chunk' ? 'text' : 'reasoning'
       if (last !== kind) block++
@@ -259,13 +268,14 @@ function start(o, sink, env) {
         throw new ProviderError('This agent does not advertise image input.')
       active = true
       const content = [
-        { type: 'text', text: prompt },
+        { type: 'text', text: (told ? '' : ahead(o.instructions)) + prompt },
         ...images.map(({ url }) => ({
           type: 'image',
           mimeType: url.slice(5, url.indexOf(';')),
           data: url.split(',')[1]
         }))
       ]
+      told = true
       const result = await cli.rpc('session/prompt', { sessionId, prompt: content }, 0)
       active = false
       const u = result.usage

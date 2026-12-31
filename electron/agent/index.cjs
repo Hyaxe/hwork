@@ -290,10 +290,11 @@ function createAgentTools({
   const reply = (text, isError) => ({
     result: { ...(isError ? { isError } : {}), content: [{ type: 'text', text }] }
   })
-  function endpoint(thread, turn) {
+  /** `instructions` is for a provider that has no better place for them. */
+  function endpoint(thread, turn, instructions = '') {
     const token = randomBytes(32).toString('base64url'),
       route = '/mcp/' + randomUUID()
-    const run = { thread, turn, token, closed: false }
+    const run = { thread, turn, token, instructions, closed: false }
     function close() {
       run.closed = true
       runs.delete(route)
@@ -353,7 +354,7 @@ function createAgentTools({
             : '2025-06-18',
           capabilities: { tools: {} },
           serverInfo: { name: 'hwork', version: '1.0.0' },
-          instructions: orchestration.embeds + (delegates() ? ' ' + orchestration.instructions : '')
+          ...(run.instructions && { instructions: run.instructions })
         }
       })
     if (method === 'ping') return respond({ result: {} })

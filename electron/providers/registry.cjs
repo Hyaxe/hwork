@@ -16,16 +16,19 @@ const definitions = [
   cli('codex', 'codex', 'npm install -g @openai/codex', 'codex login', {
     demo: true,
     home: 'CODEX_HOME',
+    tells: 'system',
     portable: true
   }),
   cli('claude', 'claude', 'npm install -g @anthropic-ai/claude-code', 'claude auth login', {
     demo: true,
     home: 'CLAUDE_CONFIG_DIR',
+    tells: 'system',
     portable: true
   }),
   cli('opencode', 'opencode', 'npm install -g @opencode/cli', 'opencode auth login', {
     demo: true,
     home: 'XDG_DATA_HOME',
+    tells: 'tools',
     portable: true
   }),
   { unsupported: 'Cursor requires the Cursor Agent SDK and its credential store.' },

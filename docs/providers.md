@@ -26,14 +26,14 @@ hwork looks for new versions of the installed providers when a window opens and 
 
 `electron/providers/updates.cjs` finds out how the active executable was installed and uses that same installer:
 
-| Install | Version from | Update |
-| --- | --- | --- |
-| Global npm package of Codex, Claude, OpenCode, Grok or Pi | `npm outdated`, with your registry, proxy and minimum age | `npm install -g --prefix <its folder> <package>@latest` |
-| Bun or Vite+ global package | npm registry | `bun install -g` or `vp install -g` |
-| Native Claude | download page of its `latest` or `stable` channel | `claude update` |
-| Standalone Codex | its release channel | `codex update` |
-| Native Grok and Fx | npm registry and the Fx release page | `grok update`, `fx upgrade` |
-| WinGet, Chocolatey, OpenCode's own installer, project packages and other locations | npm registry or the pages above | by hand, with the command when it is known |
+| Install                                                                            | Version from                                              | Update                                                  |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
+| Global npm package of Codex, Claude, OpenCode, Grok or Pi                          | `npm outdated`, with your registry, proxy and minimum age | `npm install -g --prefix <its folder> <package>@latest` |
+| Bun or Vite+ global package                                                        | npm registry                                              | `bun install -g` or `vp install -g`                     |
+| Native Claude                                                                      | download page of its `latest` or `stable` channel         | `claude update`                                         |
+| Standalone Codex                                                                   | its release channel                                       | `codex update`                                          |
+| Native Grok and Fx                                                                 | npm registry and the Fx release page                      | `grok update`, `fx upgrade`                             |
+| WinGet, Chocolatey, OpenCode's own installer, project packages and other locations | npm registry or the pages above                           | by hand, with the command when it is known              |
 
 Antigravity, Kiro and the ACP agents have no version check. The commands run without a shell and never with administrator rights.
 
@@ -85,6 +85,20 @@ The new ACP adapters use JSON-RPC over stdio. They send images and HTTP MCP conf
 - A foreground reply cut off by closing hwork, a crash or a Windows shutdown goes on by itself when a window opens again, with the settings of its thread. hwork starts a new turn in the same native session, repeats the original request and asks the model to check the current state first. Subagents go on too. Replies you stopped, failures while hwork stayed open, background tasks and archived threads do not. After five resumed turns in a row the thread waits for a message. The new turn uses the provider's quota.
 - Forgetting a session disconnects its local binding. CLI transcripts may remain. A change of account in the same CLI home cannot be detected reliably. Use a new thread after changing accounts.
 - Forks copy completed foreground content and items through the selected reply. Usage and grants stay with the original. Native session IDs are never copied, so the first message of a fork takes the copied turns along.
+
+## Instructions
+
+`electron/agent/instructions.cjs` composes one text per chat: that replies are Markdown, how to link files and show media, the format of charts, that a check counts only if it was made, and, when the chat has the tools, the server or desktop beside it, resources and subagents. It names no tool that the chat lacks, and what a tool is for stays in its own description. Access, sandboxes and approvals are enforced in code, never by this text. **View instructions** in the thread menu shows it.
+
+| Provider             | How it is told                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex                | `developerInstructions` when a thread starts and resumes. Codex applies a changed text after it compacts. The access goes with the message.       |
+| Claude               | `--append-system-prompt`. Claude Code keeps the text a session began with until it compacts.                                                      |
+| OpenCode             | Instructions of the hwork tool server, which it adds to its system prompt.                                                                        |
+| Other ACP agents, Pi | Ahead of the first message of each process. ACP agents hear it again when the context they report shrinks by 40%, which is taken as a compaction. |
+| Cursor, Muse         | Not supported.                                                                                                                                    |
+
+The examiner of a quiz gets none, because only hwork reads its answer. Claude Code searches for most tools when it needs them. `delegate_task` is marked to be there from the start.
 
 ## Drivers and verification
 

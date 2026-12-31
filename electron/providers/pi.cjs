@@ -3,6 +3,7 @@ const { wire } = require('./wire.cjs')
 const { items, clip } = require('./items.cjs')
 const { reason, ProviderError } = require('./errors.cjs')
 const { tools } = require('../agent/tools.cjs')
+const { ahead } = require('../agent/instructions.cjs')
 const orchestration = require('../agent/orchestration.cjs')
 
 function start(o, sink) {
@@ -29,6 +30,7 @@ function start(o, sink) {
   )
   let active = false,
     ready = false,
+    told = false,
     message = 0,
     error = ''
   async function init() {
@@ -118,10 +120,12 @@ function start(o, sink) {
       view.reset()
       active = true
       error = ''
+      const message = (told ? '' : ahead(o.instructions)) + prompt
+      told = true
       await cli.rpc(
         'prompt',
         {
-          message: prompt,
+          message,
           images: images.map(({ url }) => ({
             type: 'image',
             mimeType: url.slice(5, url.indexOf(';')),

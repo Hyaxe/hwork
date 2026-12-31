@@ -18,7 +18,7 @@ A card travels inside the prompt, after the typed text, as a fenced block: ```` 
 
 ## Images, video and audio in replies
 
-A reply shows media written as a Markdown image: `![Result](C:/work/result.png)`. Claude and Codex learn this from their system instructions, other agents from the hwork tool server when they use it. PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG appear as pictures, MP4, MOV and WebM as video, MP3, M4A, WAV, OGG and FLAC as audio. Images that Codex generates appear by themselves, and opening a step in which the agent looked at a picture shows that picture.
+A reply shows media written as a Markdown image: `![Result](C:/work/result.png)`. Every model learns this from the [instructions](providers.md#instructions) of its chat. PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG appear as pictures, MP4, MOV and WebM as video, MP3, M4A, WAV, OGG and FLAC as audio. Images that Codex generates appear by themselves, and opening a step in which the agent looked at a picture shows that picture.
 
 Click a picture for the large view. Its bar shows the name, the size in pixels and the zoom against the real size, and copies the picture. The arrows and the strip of thumbnails move through the pictures of the message. A click switches between the whole picture and its real size, the wheel, + and - zoom, 0 fits it, 1 shows the real size and Escape closes it. Right click copies the path or link.
 

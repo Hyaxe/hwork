@@ -84,7 +84,7 @@ function createRuntime({ root, demo = false, ui: injected, origin, release: sour
   })
   if (origin) agent.setOrigin?.(origin)
   const host = {
-    agentEndpoint: agent.handle ? (thread, turn) => agent.endpoint(thread, turn) : undefined,
+    agentEndpoint: agent.handle ? agent.endpoint : undefined,
     ui,
     pick,
     confirm,

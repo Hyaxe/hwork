@@ -172,6 +172,7 @@ async function setup(t, index, start) {
           access,
           model,
           resume: session,
+          instructions: 'HWORK-RULES',
           launch: (command, args, o) => {
             const own = Object.entries(o.env).filter(([key]) =>
               /^OPENCODE_(PERMISSION|CONFIG_CONTENT)$/.test(key)
@@ -197,10 +198,14 @@ async function setup(t, index, start) {
     assert.equal(result.step, 'Done', result.error)
     // A CLI can also ask for a title. The turn is the request that offers tools.
     const body = bodies.slice(from).findLast((x) => x.tools?.length)
+    const text = JSON.stringify([body.system, body.messages ?? body.input])
+    // OpenCode has no tool server here, so each of its processes gets them with a message.
+    if (index !== 2) assert.equal(text.split('HWORK-RULES').length, 2, 'told once')
+    else assert.match(text, /HWORK-RULES/)
     return {
       model: body.model,
       tools: body.tools.map((x) => x.name ?? x.function?.name),
-      text: JSON.stringify([body.system, body.messages ?? body.input])
+      text
     }
   }
 }

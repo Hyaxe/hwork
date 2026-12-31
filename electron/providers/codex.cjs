@@ -1,5 +1,4 @@
-﻿const { embeds } = require('../agent/orchestration.cjs')
-const { wire } = require('./wire.cjs')
+﻿const { wire } = require('./wire.cjs')
 const { reason } = require('./errors.cjs')
 const { items, clip, file, questions, answers } = require('./items.cjs')
 /**
@@ -41,7 +40,7 @@ function start(o, sink) {
       approvalPolicy,
       model: o.model || undefined,
       ...(o.resume ? { threadId: o.resume, excludeTurns: true } : { ephemeral: !!o.task }),
-      developerInstructions: embeds,
+      developerInstructions: o.instructions || undefined,
       ...(o.endpoint
         ? {
             config: {
