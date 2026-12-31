@@ -1,0 +1,315 @@
+﻿const fs = require('node:fs')
+const path = require('node:path')
+const { randomUUID } = require('node:crypto')
+const demo = require('./providers/demo.cjs')
+const chart =
+  '\n\n```hwork-chart\n{"type":"bar","title":"Failed deliveries","subtitle":"Requests per minute","labels":["14:01","14:02","14:03","14:04","14:05","14:06","14:07","14:08"],"values":[1,2,4,6,5,3,2,1]}\n```'
+/** Goes through the real tool server, so the demo exercises the same path as a CLI. */
+async function delegateSamples(o) {
+  const samples = [
+    {
+      title: 'Check the retry boundary',
+      task: 'Update the retry limit and check the boundary case.',
+      provider: 'claude'
+    },
+    {
+      title: 'Scan delayed jobs',
+      task: 'Search the queue handler for jobs that never leave the delayed state.',
+      provider: 'opencode'
+    },
+    {
+      title: 'Run the smoke tests',
+      task: 'Ask for approval before running the smoke tests.',
+      provider: 'codex',
+      effort: 'high'
+    }
+  ]
+  for (const [id, args] of samples.entries()) {
+    const response = await fetch(o.endpoint.url, {
+      method: 'POST',
+      headers: { ...o.endpoint.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name: 'delegate_task', arguments: args }
+      })
+    })
+    const { result } = await response.json()
+    if (result.isError) throw Error(result.content[0].text)
+  }
+  return samples.length
+}
+function start(o, sink) {
+  const session = o.resume || (o.index === 2 ? 'ses_' : '') + randomUUID()
+  let timer,
+    stop = false,
+    answer,
+    wake
+  const item = (kind, fields, status = 'done', id = kind) =>
+    sink({ event: 'item', item: { id, kind, status, ...fields } })
+  const ask = (request) =>
+    new Promise((resolve) => {
+      answer = resolve
+      sink({ event: 'request', request })
+    })
+  async function send({ prompt, instant }) {
+    sink({ event: 'session', id: session })
+    const quick = instant || o.instant || prompt === 'Synthetic test'
+    const pause = (ms = 90) =>
+      quick
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+            wake = resolve
+            timer = setTimeout(resolve, ms)
+          })
+    const stream = async (kind, text, id = kind) => {
+      item(kind, { text: '' }, 'running', id)
+      for (const part of text.match(/[^]{1,12}/g) || []) {
+        if (stop) return
+        sink({ event: 'delta', item: id, text: part })
+        await pause()
+      }
+      item(kind, { text }, 'done', id)
+    }
+    const topic = prompt.split('\n').at(-1).slice(0, 90)
+    const plan = (status) =>
+      item(
+        'plan',
+        {
+          steps: ['Inspect the current behavior', 'Update the implementation', 'Run focused tests'].map(
+            (text, i) => ({ text, status: i < status ? 'done' : i === status ? 'running' : 'pending' })
+          )
+        },
+        status === 3 ? 'done' : 'running'
+      )
+    plan(0)
+    await stream(
+      'reasoning',
+      'I’ll trace the input through the handler and check the boundary case before changing it.'
+    )
+    if (stop) return
+    item(
+      'tool',
+      {
+        server: 'workspace',
+        name: 'search',
+        input: { pattern: 'deliver|retries' },
+        output: 'src/retry.ts:3\nsrc/retry.test.ts:5'
+      },
+      'done',
+      'search-files'
+    )
+    item(
+      'tool',
+      {
+        server: 'workspace',
+        name: 'read_file',
+        input: { path: 'src/retry.ts' },
+        output: 'export const retries = 1'
+      },
+      'done',
+      'read-file'
+    )
+    item(
+      'command',
+      {
+        command: 'git status --short',
+        cwd: o.folder,
+        output: ' M src/retry.ts\n M src/retry.test.ts',
+        exitCode: 0
+      },
+      'done',
+      'status'
+    )
+    if (prompt !== 'Synthetic test')
+      await stream(
+        'text',
+        'The delivery client retries once and drops the last error. I’ll check how that affects the caller before running the suite.',
+        'progress'
+      )
+    if (stop) return
+    if (/search/i.test(topic)) item('search', { query: 'retry policy' })
+    if (/subagent|delegate/i.test(topic) && o.orchestrate && o.endpoint) {
+      const count = await delegateSamples(o)
+      await stream(
+        'text',
+        'I started ' + count + ' subagents on other models. I’ll continue when their reports arrive.'
+      )
+      return stop || sink({ event: 'complete' })
+    }
+    if (/agent|review/i.test(topic))
+      item('subagent', {
+        title: 'Regression review',
+        text: 'Checked the retry boundary and the empty input case.'
+      })
+    const data = /resource|database|query|sql|chart|traffic|orders|deliveries/i.test(topic)
+    const sql =
+      "SELECT carrier, count(*) AS delayed FROM deliveries WHERE status = 'delayed' GROUP BY carrier ORDER BY delayed DESC"
+    if (data)
+      item('tool', {
+        server: 'hwork',
+        name: 'db_query',
+        input: { sql },
+        output: 'Grouped delayed deliveries by carrier.',
+        resource: { kind: 'databases', id: 'demo', name: 'Orbit Commerce' }
+      })
+    const command = 'npm test -- --runInBand'
+    if (/approval|approve|permission/i.test(topic)) {
+      const value = await ask({
+        id: 'allow',
+        kind: 'approval',
+        title: 'Run the test suite?',
+        detail: 'Run the project test script in this workspace.',
+        command,
+        options: [
+          { id: 'once', label: 'Allow once', tone: 'primary' },
+          { id: 'deny', label: 'Deny', tone: 'danger' }
+        ]
+      })
+      if (stop) return
+      if (value?.option !== 'once') {
+        item('command', { command, cwd: o.folder, output: '', exitCode: null }, 'declined')
+        return sink({ event: 'complete', step: 'Stopped' })
+      }
+    }
+    let choice = ''
+    if (/question|ask me|choose/i.test(topic)) {
+      const value = await ask({
+        id: 'pick',
+        kind: 'question',
+        title: 'Choose a rollout strategy',
+        detail: 'Which environments should receive the change?',
+        options: [],
+        questions: [
+          {
+            id: 'env',
+            header: 'Environment',
+            text: 'Where should the rollout start?',
+            multi: false,
+            options: [
+              { label: 'Staging', detail: 'Validate with test traffic' },
+              { label: 'Canary', detail: 'Start with one worker' }
+            ]
+          }
+        ]
+      })
+      choice = '\n\nSelected environment: ' + (value?.answers?.env || 'Staging')
+    }
+    if (stop) return
+    plan(1)
+    if (o.access !== 'plan' && /edit|fix|patch|update|retry|implement|refactor/i.test(topic))
+      item('edit', { files: demo.files })
+    plan(2)
+    const fail = /\bfail(?:ure|ed)?\b/i.test(topic)
+    const fields = { command, cwd: o.folder, output: '', exitCode: null }
+    item('command', fields, 'running')
+    if (/long running|background scan/i.test(topic)) await pause(180000)
+    for (const text of [
+      'PASS  handler.test.ts\n',
+      fail ? 'FAIL  retry.test.ts\nExpected 3, received 1' : 'PASS  retry.test.ts\n12 tests passed'
+    ]) {
+      if (stop) return
+      await pause(250)
+      fields.output += text
+      sink({ event: 'delta', item: 'command', text })
+    }
+    item('command', { ...fields, exitCode: fail ? 1 : 0 }, fail ? 'failed' : 'done')
+    if (fail) return sink({ event: 'complete', step: 'Failed', error: 'Retry limit assertion failed.' })
+    plan(3)
+    const summary =
+      prompt === 'Synthetic test'
+        ? '**Local fixture** response'
+        : demo.summary(topic) ||
+          (/traffic|chart/i.test(topic)
+            ? '**Failures peaked at 14:04** with six unsuccessful deliveries. The next four samples fell steadily to one.'
+            : data
+              ? 'The query groups delayed deliveries by carrier and lists the largest queues first.'
+              : /retry|backoff/i.test(topic)
+                ? '**The retry policy now preserves the last error.** The first retry waits 250 ms, then 500 ms, then one second. I added tests for temporary and permanent failures.'
+                : 'All 12 checks passed.')
+    const extra = data
+      ? '\n\n```sql\n' + sql + '\n```'
+      : /retry|backoff|table/i.test(topic)
+        ? '\n\n| Attempt | Wait |\n| --- | ---: |\n| 1 | 250 ms |\n| 2 | 500 ms |\n| 3 | 1 s |\n\n```ts\nawait deliver(send, wait)\n```'
+        : ''
+    await stream(
+      'text',
+      summary + extra + choice + (/chart|graph|plot|traffic|Synthetic test/i.test(topic) ? chart : '')
+    )
+    if (stop) return
+    const input = 3840 + topic.length * 97,
+      output = 326 + topic.length * 11
+    sink({
+      event: 'usage',
+      context: { used: input + output, size: 128000 },
+      raw: { model: o.model || require('./providers/catalog.cjs').demoModels[o.index] },
+      usage: { input, output, cached_input_tokens: Math.floor(input / 3) }
+    })
+    sink({ event: 'complete' })
+  }
+  function close() {
+    stop = true
+    clearTimeout(timer)
+    wake?.()
+    answer?.()
+  }
+  return { send, respond: (_, p) => answer?.(p), steer: () => true, interrupt: close, close }
+}
+function fixture(root, { instant = false } = {}) {
+  const folder = path.join(root, 'Parcel API')
+  fs.mkdirSync(folder, { recursive: true })
+  fs.writeFileSync(path.join(folder, 'notes.txt'), 'Delivery notes')
+  return {
+    pick: (type) => (type === 'openDirectory' ? folder : null),
+    provider: { demo: true, start: (o, sink) => start({ ...o, instant }, sink) }
+  }
+}
+async function seedDemo(workspace, root) {
+  const api = workspace.invoke
+  const projects = ['Parcel API', 'Orbit Console', 'Beacon Worker', 'Mosaic Docs'].map((name) => {
+    const folder = path.join(root, name)
+    fs.mkdirSync(folder, { recursive: true })
+    demo.project(folder, name)
+    return workspace.registerProject(folder)
+  })
+  const now = Date.now()
+  const titles = [
+    'Review cancellation behavior',
+    'Fix the empty search view',
+    'Update retry limits',
+    'Document the release workflow',
+    'Chart delivery traffic',
+    'Refactor keyboard navigation',
+    'Investigate a failed job',
+    'Search for outdated examples',
+    'Review batch validation',
+    'Implement the compact layout',
+    'Background scan of delayed jobs',
+    'Update the setup guide',
+    'Request approval for smoke tests',
+    'Fix retry backoff and review tests'
+  ]
+  for (const [i, title] of titles.entries()) {
+    const id = await api('new', { folder: projects[i % 4], provider: i % 3 })
+    await api('rename', { id, title })
+    if ([4, 13].includes(i)) await api('pin', { id, value: true })
+    const active = [10, 12].includes(i)
+    if ([4, 8, 9, 13].includes(i)) {
+      await api('send', {
+        id,
+        prompt: 'Can you inspect the delivery handler and summarize the current behavior?',
+        instant: true
+      })
+      while ((await api('load', { id })).active) await new Promise((resolve) => setImmediate(resolve))
+    }
+    await api('send', { id, prompt: demo.prompts[i], instant: !active || i === 12 })
+    if (!active) {
+      for (let n = 0; n < 100 && (await api('load', { id })).active; n++)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      workspace.seedTime(id, now - (13 - i) ** 3 * 300000)
+      if (i < 4) await api('settle', { id, value: true })
+    }
+  }
+}
+module.exports = Object.assign(fixture, { start, seedDemo })

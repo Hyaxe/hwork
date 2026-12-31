@@ -1,0 +1,111 @@
+﻿# Runtime protocol
+
+One local Node runtime owns all state. The browser and the Electron window are equal clients of it: same URL, same socket, same features. Nothing in the UI may depend on Electron APIs, except window chrome.
+
+    browser tab ─┐
+                 ├─ http + ws on 127.0.0.1 ── runtime ── threads, providers, servers, databases, git, files, terminal
+    Electron ────┘
+
+## Transport
+
+- `server/runtime.cjs` exports `createRuntime({ root, demo, ui })` returning `{ call(module, action, payload), subscribe(listener), mount(req, res), close() }`. It never requires `electron`.
+- `server/http.cjs` serves the built UI and one WebSocket at `/ws`.
+- Request frame `{ id, module, action, payload }`. Reply `{ id, ok, value }` or `{ id, ok: false, error, detail? }`. Push frames have `event` and no `id`.
+- Loopback only. Check Host and Origin on every request and upgrade. A launch token in the URL is exchanged for an HttpOnly SameSite=Strict cookie and removed from the address bar.
+- One runtime per profile. `runtime.json` in the profile holds pid, port and token. A second launch (browser or Electron) attaches to the live runtime and takes over a stale file.
+- `src/lib/api.ts` exports `call(module, action, payload)`, `listen(handler)` for push frames, and a `connection` state (`connecting | open | lost`) with automatic reconnect.
+
+The error string stays compatible with existing clients. The optional detail object on the rejected Error contains a sanitized message and, when known, positive integer position, line or change. SQL positions count UTF-16 code units from 1 within the original submitted statement. Line numbers and the failed change in a batch also start at 1. Missing coordinates mean the driver could not locate the error.
+
+## Commands
+
+| Command | Data | Use |
+| --- | --- | --- |
+| `npm run dev` | real profile | daily work in the browser with hot reload |
+| `npm run demo` | temporary seeded profile, scripted provider | testing everything without accounts |
+| `npm run desktop` | real profile | Electron window |
+
+## Interactions replace native dialogs
+
+The runtime asks the user through any connected client. Modules receive `ui`:
+
+- `ui.confirm({ title, detail, confirm, tone })` resolves to a boolean.
+- `ui.pick({ kind: 'folder' | 'file' | 'save', title, extensions, name })` resolves to an absolute path or null.
+- `ui.password({ title, detail, temporary, signal })` resolves to `{ secret, remember }` or null. `temporary` hides the option to remember it.
+
+Push `{ event: 'interaction', request: { id, type: 'confirm' | 'pick' | 'password', ... } }` and `{ event: 'interaction-closed', id }`. Answer with `call('ui', 'resolve', { id, value })`. `call('ui', 'pending')` lists open requests after a reconnect. `call('ui', 'browse', { path })` returns `{ path, parent, roots, entries: [{ name, path, directory }] }` for the in-app picker. No connected client means the answer is no.
+
+Secrets cross this protocol in one direction only, from the person to the runtime. A form sends what was typed as `credential: { secret, remember }`, accepted by `databases` `add`, `edit` and `test` and by `servers` `save` and `test`. Every other action refuses it. When a password is missing later, the runtime asks with a `password` interaction, which carries a label and never the answer. The runtime keeps a password in memory, and seals it with DPAPI (CurrentUser) when the person chooses to remember it. No reply, push, profile, log or error contains one.
+
+## Threads
+
+Existing `workspace` actions stay. A turn row now carries `items`, and a thread carries `settings`, `queue` and `requests`.
+
+    settings: { provider: number, model: string, effort: string, access: 'plan'|'ask'|'edits'|'full' }
+
+- `workspace.defaults {}` returns the last composer settings. Sending any settings fields saves defaults without modifying existing threads.
+- `workspace.usage { force }` reads provider limits and returns when done. `workspace.list` carries them as `limits`, with `limitStatus` per provider: `off`, `none`, `checking`, `ready` or `unavailable`, and `accounts: { [provider]: { plan, resets, expires } }`. A limit is `{ provider, label, used, reset, minutes }`.
+- `workspace.usage { op: 'reset', provider: 0 }` spends one saved Codex reset. It returns `reset`, `nothingToReset`, `noCredit` or `alreadyRedeemed`. Clients ask the person first.
+- `workspace.analytics` returns the usage report and edits prices. See [Usage](usage.md). `{ op: 'read', days, force }` starts reading CLI session files and returns `{ reading, done, total, failed }` or null. Progress follows as `{ event: 'usage', reading, done, total, failed }`.
+- `workspace.titles { value }` reads or sets whether the model names new threads. The title changes later, with a `thread` event.
+- `workspace.projects { op: 'list', refresh }` returns `{ folder, name, hue, picture, icon, missing }` per registered folder. `picture` is a data URL, `null` to follow `icon` (the one found in the folder) or `''` for initials. `{ op: 'edit', folder, name, hue, picture }` changes only the fields it carries and accepts PNG, JPEG or WebP data URLs up to 256 KB. `{ op: 'remove', folder }` archives its threads and unregisters it without touching files. Changes push a `projects` event.
+- `workspace.configure { id, ...settings }` persists the composer choices for the thread and becomes the default for new threads.
+- `workspace.send { id, prompt, attachments }` uses thread settings. While a reply runs it queues; `{ steer: true }` adds the message to the running turn when the provider supports it.
+- `workspace.sendQueued { id, item }` sends a queued message now, with its own images. The current draft is not touched.
+- `workspace.unqueue { id, item }` returns the text and restores any queued images to pending attachments. `workspace.stop { id, turn }` interrupts.
+- `workspace.respond { id, request, option, answers }` answers an approval or a question.
+- `workspace.settle { id, value }` marks a thread done; new activity brings it back.
+
+Turn rows include `model`, `effort`, `usage: { input, output, cacheRead }` and `attachments: [{ id, name, url }]` with data URLs. Draft attachments include `preview`, a data URL up to 1.5 MB or null. Queued messages can include attachments. Thread load returns `context: { used, size } | null` when the provider reports context usage.
+
+### Turn items
+
+Every item has `{ id, kind, status: 'running'|'done'|'failed'|'declined', started, finished }`.
+
+| kind | fields |
+| --- | --- |
+| `user` | `text` (steered user message) |
+| `text` | `text` (markdown) |
+| `reasoning` | `text` |
+| `command` | `command, cwd, output, exitCode` |
+| `edit` | `files: [{ path, change: 'add'|'update'|'delete', diff, added, removed }]` |
+| `tool` | `server, name, input, output, resource?: { kind: 'servers'|'databases', id, name }` |
+| `search` | `query` |
+| `plan` | `steps: [{ text, status: 'pending'|'running'|'done' }]` |
+| `subagent` | `title, text`. Subagents that hwork runs add `thread, provider, model` |
+| `notice` | `level: 'info'|'warn'|'error', text` |
+
+### Requests
+
+    { id, thread, turn, kind: 'approval'|'question', title, detail,
+      command?, files?, resource?, options: [{ id, label, tone: 'primary'|'neutral'|'danger' }],
+      questions?: [{ id, header, text, multi, options: [{ label, detail }] }] }
+
+### Push events
+
+- `{ event: 'item', thread, turn, item }` upserts a whole item. `{ event: 'delta', thread, turn, item, text }` appends to `text` or `output`.
+- `{ event: 'turn', thread, turn }` upserts turn metadata without items.
+- `{ event: 'request', request }` and `{ event: 'request-closed', thread, id }`.
+- `{ event: 'thread', id }` means reload that thread. `{ event: 'threads' }` means reload the list.
+- `{ event: 'term', id, closed: true }` means a window closed that local shell.
+- `{ event: 'grants', thread }` means that thread's resource access changed.
+- `{ event: 'database-session' | 'database-log', id }`, `{ event: 'database-task', task }` and `{ event: 'database-task-removed', id }` report database engine sessions and background tasks. See [databases](databases.md#engine-session).
+
+List rows add `status: 'idle'|'working'|'waiting'|'failed'`, `settled`, `unread`, `preview` and `model`. A [subagent](orchestration.md) row has `owner`, the thread it works for, and `branch` when it runs in a worktree. A turn that subagent reports started has `reports: [{ thread, title, status }]`. `stop` without `turn` stops the foreground reply of that thread.
+
+## Providers
+
+`call('providers', 'catalog')` returns one row per provider: `{ index, name, installed, version, path, auth: 'ready'|'signin'|'unknown', default: string, models: [{ id, label, efforts: [], effort }], error }`. Rows also carry setup hints (install, login, command), optional unsupported reasons and optional launchModes. Refresh probes installed executables again. Profiles accept a launchMode only from the registry allowlist. Executable selection still requires a runtime pick or detection token.
+
+Provider IDs are append-only indexes into `electron/providers/names.json`. Codex, Claude and OpenCode retain 0, 1 and 2. Older provider and preset arrays gain missing defaults on read. An index can represent an unavailable adapter. Catalog availability and session capabilities are separate.
+
+`electron/providers/{codex,claude,opencode,acp,pi}.cjs` export `start(options, sink)` returning `{ send, steer, interrupt, respond, close }`. A session stays alive between turns and closes after an idle period. `sink` receives items, deltas, requests, usage, limits and completion in the shapes above.
+
+## Agent access to resources
+
+`electron/agent/index.cjs` exports `createAgentTools({ root, servers, databases, ask })` returning `{ handle(req, res), endpoint(thread, turn), grants(action, payload), close() }`. It is an MCP server over streamable HTTP mounted at `/mcp/`, with a bearer token per thread run.
+
+- Tools: `list_resources`, `db_schema`, `db_query`, `db_execute`, `ssh_run`, `ssh_read_file`, `ssh_list_files`.
+- A grant is `{ thread, kind, resource, level: 'read'|'write', expires }`. Every call checks thread, resource, level, expiry and that the connection is unchanged.
+- Without a grant, the tool raises an approval in the thread with Once, For this chat (1 hour) and Deny. The agent waits for the answer.
+- `call('grants', 'list' | 'set' | 'revoke', ...)` manages them from the UI. Revoking cancels work in flight.

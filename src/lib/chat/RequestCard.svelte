@@ -1,0 +1,174 @@
+<script lang="ts">
+  import Shield from '@lucide/svelte/icons/shield-question-mark'
+  import Question from '@lucide/svelte/icons/message-circle-question-mark'
+  import { Button, Input, Kbd } from '$lib/ui'
+  import { fade, flip, slide } from '$lib/ui/motion'
+  import { app } from '$lib/app/app.svelte'
+  import type { Request } from '$lib/app/types'
+  import EditCard from './EditCard.svelte'
+  import Highlight from './Highlight.svelte'
+
+  let { request, count }: { request: Request; count: number } = $props()
+  let sending = $state(false)
+  let answers = $state<Record<string, string[]>>({})
+  let other = $state<Record<string, string>>({})
+  let index = $state(0)
+  const question = $derived(request.questions?.[index])
+  const environment = $derived(
+    app.resources.find((r) => r.kind === request.resource?.kind && r.id === request.resource?.id)
+      ?.environment
+  )
+
+  async function respond(option: string, value?: Record<string, string[]>) {
+    if (sending) return
+    sending = true
+    await app.respond(request, option, value)
+    sending = false
+  }
+  function pick(label: string) {
+    if (!question) return
+    const chosen = answers[question.id] ?? []
+    if (question.multi)
+      answers[question.id] = chosen.includes(label)
+        ? chosen.filter((l) => l !== label)
+        : [...chosen, label]
+    else {
+      answers[question.id] = [label]
+      advance()
+    }
+  }
+  function advance() {
+    if (!question) return
+    const typed = other[question.id]?.trim()
+    if (typed) answers[question.id] = [...(question.multi ? (answers[question.id] ?? []) : []), typed]
+    if (!answers[question.id]?.length) return
+    if (index < request.questions!.length - 1) index++
+    else void respond('answer', $state.snapshot(answers))
+  }
+  function keys(event: KeyboardEvent) {
+    const target = event.target as HTMLElement
+    const typing =
+      target.matches('input, textarea, [contenteditable]') &&
+      !(target.matches('[data-composer]') && !(target as HTMLTextAreaElement).value)
+    if (
+      typing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      app.area !== 'threads' ||
+      app.settingsPage ||
+      app.palette ||
+      app.interactions.length
+    )
+      return
+    const n = +event.key - 1
+    if (!(n >= 0)) return
+    if (request.kind === 'approval' && request.options[n]) {
+      event.preventDefault()
+      void respond(request.options[n].id)
+    } else if (question?.options[n]) {
+      event.preventDefault()
+      pick(question.options[n].label)
+    }
+  }
+</script>
+
+<svelte:window onkeydown={keys} />
+
+<section class="px-4 pt-3 pb-3.5" aria-label={request.title}>
+  <header class="flex items-center gap-2">
+    {#if request.kind === 'approval'}<Shield class="size-4 text-waiting" />{:else}<Question
+        class="size-4 text-waiting"
+      />{/if}
+    <h3 class="min-w-0 truncate text-base font-medium">{question?.text ?? request.title}</h3>
+    {#if environment === 'production'}<span transition:fade class="text-xs font-medium text-waiting"
+        >production</span
+      >{/if}
+    {#if count > 1}<span transition:fade class="ml-auto shrink-0 text-xs text-faint tabular"
+        >1 of {count}</span
+      >{/if}
+    {#if (request.questions?.length ?? 0) > 1}<span
+        transition:fade
+        class="ml-auto shrink-0 text-xs text-faint tabular"
+        >{index + 1} of {request.questions!.length}</span
+      >{/if}
+  </header>
+  {#if request.kind === 'approval'}
+    {#if request.detail}<p
+        transition:slide
+        class="mt-1 text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
+      >
+        {request.detail}
+      </p>{/if}
+    {#if request.command}<pre
+        transition:slide
+        class="mt-2.5 max-h-40 overflow-auto rounded-md bg-well px-3 py-2 font-mono text-xs leading-[1.6] whitespace-pre-wrap"><Highlight
+          inline
+          code={request.command}
+          lang="shellscript"
+        /></pre>{/if}
+    {#if request.files?.length}<div transition:slide class="max-h-72 overflow-auto">
+        <EditCard files={request.files} open />
+      </div>{/if}
+    <div in:fade class="mt-3 flex flex-wrap gap-2">
+      {#each request.options as option, i (option.id)}
+        <Button
+          size="sm"
+          disabled={sending}
+          variant={option.tone === 'primary'
+            ? 'default'
+            : option.tone === 'danger'
+              ? 'ghost'
+              : 'secondary'}
+          onclick={() => respond(option.id)}
+          >{option.label}<span class="opacity-55 tabular">{i + 1}</span></Button
+        >
+      {/each}
+    </div>
+  {:else if question}
+    <div in:fade class="mt-2 -mx-2 flex flex-col">
+      {#each question.options as option, i (option.label)}
+        {@const chosen = answers[question.id]?.includes(option.label)}
+        <button
+          animate:flip
+          transition:slide
+          class={[
+            'flex min-h-9 items-start gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent',
+            chosen && 'bg-selected'
+          ]}
+          aria-pressed={chosen}
+          disabled={sending}
+          onclick={() => pick(option.label)}
+        >
+          <span class="mt-px w-3 text-center text-xs text-faint tabular">{i + 1}</span>
+          <span class="min-w-0 text-sm"
+            ><span class="font-medium">{option.label}</span>{#if option.detail}<span
+                transition:fade
+                class="block text-muted-foreground">{option.detail}</span
+              >{/if}</span
+          >
+        </button>
+      {/each}
+    </div>
+    <form
+      in:fade
+      class="mt-2 flex gap-2"
+      onsubmit={(e) => {
+        e.preventDefault()
+        advance()
+      }}
+    >
+      <Input
+        placeholder="Something else"
+        aria-label="Another answer"
+        bind:value={() => other[question.id] ?? '', (v) => (other[question.id] = v as string)}
+      />
+      {#if index > 0}<Button variant="ghost" onclick={() => index--}>Back</Button>{/if}
+      <Button
+        type="submit"
+        disabled={sending || !(answers[question.id]?.length || other[question.id]?.trim())}
+        >{index < request.questions!.length - 1 ? 'Next' : 'Answer'}</Button
+      >
+    </form>
+  {/if}
+</section>

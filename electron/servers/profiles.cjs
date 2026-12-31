@@ -1,0 +1,90 @@
+﻿const { randomUUID } = require('node:crypto')
+const { validText, host, port } = require('./network.cjs')
+const os = require('node:os')
+const path = require('node:path')
+
+function localKey(value) {
+  if (!value) return null
+  const file = validText(value, /^[^\p{Cc}\p{Cf}]{1,2048}$/u, 'key path')
+  const absolute = /^~[\\/]/.test(file) ? path.join(os.homedir(), file.slice(2)) : file
+  if (
+    !path.isAbsolute(absolute) ||
+    (process.platform === 'win32' && !/^[A-Za-z]:[\\/][^:]*$/.test(absolute))
+  )
+    throw Error('Choose an absolute local key path.')
+  return path.normalize(absolute)
+}
+function profile(data) {
+  return {
+    id: randomUUID(),
+    name: validText(data.name, /^[^\p{Cc}\p{Cf}]{1,80}$/u, 'name'),
+    host: host(data.host),
+    port: port(data.port),
+    username: validText(data.username, /^[a-zA-Z0-9_@.-]{1,128}$/, 'username'),
+    auth: validText(data.auth, /^(agent|key|password)$/, 'authentication method'),
+    keyPath: data.auth === 'key' ? localKey(data.keyPath) : null,
+    environment: validText(
+      data.environment || 'none',
+      /^(production|staging|dev|none)$/,
+      'environment'
+    ),
+    folder: String(data.folder || '').slice(0, 100),
+    tags: Array.isArray(data.tags) ? data.tags.slice(0, 30).map((t) => String(t).slice(0, 80)) : [],
+    jumpId: data.jumpId ? validText(data.jumpId, /^[a-f0-9-]{36}$/, 'jump host') : null,
+    fingerprint: null,
+    forwards: []
+  }
+}
+function parseConfig(source, user) {
+  const rows = []
+  let blocks = []
+  for (const line of source.split(/\r?\n/)) {
+    const [key, ...values] = line
+      .replace(/#.*/, '')
+      .trim()
+      .replace(/^(\w+)\s*=\s*/, '$1 ')
+      .split(/\s+/)
+    if (!key) continue
+    const value = values.join(' ').replace(/^"(.*)"$/, '$1')
+    switch (key.toLowerCase()) {
+      case 'host':
+        blocks = values
+          .filter((n) => !/[!*?]/.test(n))
+          .map((name) => ({ name, host: name, port: 22, username: user, auth: 'agent' }))
+        rows.push(...blocks)
+        break
+      case 'match':
+        blocks = []
+        break
+      case 'hostname':
+        for (const row of blocks) row.host = value
+        break
+      case 'user':
+        for (const row of blocks) row.username = value
+        break
+      case 'port':
+        for (const row of blocks) row.port = Number(value)
+        break
+      case 'identityfile':
+        for (const row of blocks) {
+          if (row.keyPath || value === 'none') continue
+          row.auth = 'key'
+          try {
+            row.keyPath = localKey(value)
+          } catch {
+            row.keyPath = null
+          }
+        }
+        break
+    }
+  }
+  return rows.filter((row) => {
+    try {
+      profile(row)
+      return true
+    } catch {
+      return false
+    }
+  })
+}
+module.exports = { localKey, profile, parseConfig }

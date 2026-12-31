@@ -1,0 +1,189 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { Select, Skeleton, Switch } from '$lib/ui'
+  import { call } from '$lib/api'
+  import { app } from '$lib/app/app.svelte'
+  import { modelName, providerMarks, providerNames } from '$lib/app/format'
+  import type { Access, Settings } from '$lib/app/types'
+  import { preferences, type SendKey } from './preferences.svelte'
+  import Row from './Row.svelte'
+  import Section from './Section.svelte'
+
+  const access: Record<Access, { label: string; hint: string }> = {
+    plan: { label: 'Plan', hint: 'Reads and proposes. Changes nothing.' },
+    ask: { label: 'Ask first', hint: 'Asks before edits and commands.' },
+    edits: { label: 'Auto edit', hint: 'Edits files. Asks before risky commands.' },
+    full: { label: 'Full access', hint: 'Runs anything without asking.' }
+  }
+  const efforts: Record<string, string> = { xhigh: 'Extra high' }
+  const effortName = (id: string) => efforts[id] ?? id[0].toUpperCase() + id.slice(1)
+
+  let defaults = $state<Settings>()
+  let titles = $state(true)
+  const provider = $derived(app.providers.find((p) => p.index === defaults?.provider))
+  const model = $derived(provider?.models.find((m) => m.id === (defaults?.model || provider?.default)))
+  const models = $derived([
+    {
+      value: '',
+      label: provider?.default ? 'CLI default (' + modelName(provider.default) + ')' : 'CLI default'
+    },
+    ...(provider?.models ?? []).map((m) => ({ value: m.id, label: modelName(m.label), title: m.id })),
+    // A model the catalog no longer lists stays visible instead of looking unset.
+    ...(defaults?.model && !provider?.models.some((m) => m.id === defaults!.model)
+      ? [{ value: defaults.model, label: modelName(defaults.model), title: defaults.model }]
+      : [])
+  ])
+  onMount(async () => {
+    try {
+      defaults = await call<Settings>('workspace', 'defaults')
+      titles = await call<boolean>('workspace', 'titles')
+    } catch (error) {
+      app.error(error)
+    }
+  })
+  async function save(patch: Partial<Settings>) {
+    const before = defaults
+    defaults = { ...defaults!, ...patch }
+    try {
+      defaults = await call<Settings>('workspace', 'defaults', patch)
+    } catch (error) {
+      defaults = before
+      app.error(error)
+    }
+  }
+
+  async function writeTitles(value: boolean) {
+    titles = value
+    try {
+      titles = await call<boolean>('workspace', 'titles', { value })
+    } catch (error) {
+      titles = !value
+      app.error(error)
+    }
+  }
+
+  let permission = $state('Notification' in window ? Notification.permission : 'denied')
+  const allowed = $derived(preferences.values.notifications && permission === 'granted')
+  async function notify(on: boolean) {
+    if (on && permission !== 'granted') {
+      permission = 'Notification' in window ? await Notification.requestPermission() : 'denied'
+      if (permission !== 'granted') return
+    }
+    preferences.set({ notifications: on })
+  }
+  const sending: { value: SendKey; label: string }[] = [
+    { value: 'enter', label: 'Enter' },
+    { value: 'mod-enter-multiline', label: 'Enter, or Ctrl Enter after a line break' },
+    { value: 'mod-enter', label: 'Ctrl Enter' }
+  ]
+</script>
+
+<Section
+  title="New threads"
+  text="A new thread starts with these. Changing the model or access inside a thread changes them too."
+>
+  {#if defaults}
+    <Row id="default-provider" label="Provider">
+      <Select
+        aria-label="Default provider"
+        class="w-60"
+        value={defaults.provider}
+        onChange={(value) => save({ provider: Number(value) })}
+        options={providerNames.map((label, value) => ({
+          value,
+          label:
+            label +
+            (app.providers.find((p) => p.index === value)?.installed === false
+              ? ' (not installed)'
+              : ''),
+          icon: providerMarks[value]
+        }))}
+      />
+    </Row>
+    <Row id="default-model" label="Model">
+      <Select
+        aria-label="Default model"
+        class="w-60"
+        value={defaults.model}
+        onChange={(value) => {
+          const next = provider?.models.find((m) => m.id === (value || provider?.default))
+          save({
+            model: String(value),
+            effort: next?.efforts.includes(defaults!.effort) ? defaults!.effort : ''
+          })
+        }}
+        options={models}
+      />
+    </Row>
+    {#if model?.efforts.length}
+      <Row id="default-effort" label="Reasoning effort">
+        <Select
+          aria-label="Default reasoning effort"
+          class="w-60"
+          value={defaults.effort}
+          onChange={(value) => save({ effort: String(value) })}
+          options={[
+            {
+              value: '',
+              label: model.effort
+                ? 'Model default (' + effortName(model.effort).toLowerCase() + ')'
+                : 'Model default'
+            },
+            ...model.efforts.map((value) => ({ value, label: effortName(value) }))
+          ]}
+        />
+      </Row>
+    {/if}
+    <Row id="default-access" label="Access" hint={access[defaults.access].hint}>
+      <Select
+        aria-label="Default access"
+        class="w-60"
+        value={defaults.access}
+        onChange={(value) => save({ access: value as Access })}
+        options={Object.entries(access).map(([value, { label }]) => ({ value, label }))}
+      />
+    </Row>
+  {:else}
+    {#each [1, 2, 3] as row (row)}<div class="flex h-12 items-center justify-between">
+        <Skeleton class="h-4 w-24" /><Skeleton class="h-8 w-60" />
+      </div>{/each}
+  {/if}
+</Section>
+
+<Section title="Writing">
+  <Row
+    id="titles"
+    label="Let the model name new threads"
+    hint="Sends the first message once more to a small model of the same provider. Codex and Claude only."
+  >
+    <Switch
+      aria-label="Let the model name new threads"
+      bind:checked={() => titles, (on) => void writeTitles(on)}
+    />
+  </Row>
+  <Row id="send-key" label="Send messages with" hint="Shift Enter always adds a line.">
+    <Select
+      aria-label="Send messages with"
+      class="w-60"
+      value={preferences.values.sendKey}
+      onChange={(value) => preferences.set({ sendKey: value as SendKey })}
+      options={sending}
+    />
+  </Row>
+</Section>
+
+<Section title="Notifications">
+  <Row
+    id="notifications"
+    label="Tell me when a thread finishes or needs me"
+    hint={permission === 'denied'
+      ? 'Notifications are blocked for hwork. Allow them in your browser or in Windows notification settings, then try again.'
+      : 'Shown only while hwork is in the background. They never include message text.'}
+  >
+    <Switch
+      aria-label="Notifications"
+      bind:checked={() => allowed, (on) => void notify(on)}
+      disabled={permission === 'denied'}
+    />
+  </Row>
+</Section>

@@ -1,0 +1,412 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/geist/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant desktop (&:is(.desktop *));
+
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+
+  /* Four steps of depth. Never add a fifth: use a border instead. */
+  --sidebar: oklch(0.158 0.009 266);
+  --background: oklch(0.178 0.01 266);
+  --card: oklch(0.212 0.012 266);
+  --popover: oklch(0.228 0.013 266);
+  --well: oklch(0.16 0.009 266);
+
+  --foreground: oklch(0.965 0.003 266);
+  --secondary-foreground: oklch(0.86 0.008 266);
+  --muted-foreground: oklch(0.7 0.016 266);
+  --faint: oklch(0.6 0.018 266);
+
+  --primary: oklch(0.94 0.006 266);
+  --primary-hover: oklch(1 0 0);
+  --primary-foreground: oklch(0.18 0.01 266);
+  --muted: rgb(255 255 255 / 4.5%);
+  --accent: rgb(255 255 255 / 7.5%);
+  --selected: rgb(255 255 255 / 10%);
+  --bubble: oklch(0.24 0.016 266);
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 13%);
+  --ring: oklch(0.68 0.03 266);
+
+  /* One meaning per hue. */
+  --working: oklch(0.72 0.14 255);
+  --waiting: oklch(0.8 0.13 78);
+  --positive: oklch(0.77 0.14 158);
+  --destructive: oklch(0.7 0.17 22);
+
+  /* The two terminal hues that have no meaning of their own. */
+  --tone-info: oklch(from var(--positive) l c 205);
+  --tone-number: oklch(from var(--working) l c 318);
+
+  /* Table cells, coloured by what they hold. */
+  --value-number: oklch(0.74 0.12 262);
+  --value-text: oklch(0.77 0.1 155);
+  --value-choice: oklch(0.81 0.12 80);
+  --value-date: oklch(0.75 0.125 47);
+  --value-data: oklch(0.76 0.1 305);
+  --key-primary: oklch(0.83 0.15 88);
+  --key-unique: oklch(0.73 0.13 240);
+
+  --radius: 0.5rem;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --quick: 120ms;
+  --base: 170ms;
+  --panel: 220ms;
+  --ui-size: 13.5px;
+  --chat-size: 15.5px;
+  --code-size: 12.5px;
+  --chat-width: 760px;
+  --font-ui: 'Geist Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-code: 'JetBrains Mono Variable', Consolas, ui-monospace, monospace;
+
+  /* Light falls from above: a hairline around a raised fill, a little brighter along its top. */
+  --lit: inset 0 0 0 1px rgb(255 255 255 / 4%), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+
+@theme inline {
+  --default-transition-duration: var(--quick);
+  --default-transition-timing-function: var(--ease);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --color-sidebar: var(--sidebar);
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-well: var(--well);
+  --color-foreground: var(--foreground);
+  --color-secondary: var(--accent);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--foreground);
+  --color-selected: var(--selected);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-working: var(--working);
+  --color-waiting: var(--waiting);
+  --color-positive: var(--positive);
+  --color-destructive: var(--destructive);
+  --color-value-number: var(--value-number);
+  --color-value-text: var(--value-text);
+  --color-value-choice: var(--value-choice);
+  --color-value-date: var(--value-date);
+  --color-value-data: var(--value-data);
+  --color-key-primary: var(--key-primary);
+  --color-key-unique: var(--key-unique);
+  --radius-sm: 0.3125rem;
+  --radius-md: 0.4375rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  /* Even line heights keep text centred in even controls at every interface size. */
+  --text-2xs: calc(var(--ui-size) - 2px);
+  --text-2xs--line-height: round(var(--ui-size) + 1px, 2px);
+  --text-xs: calc(var(--ui-size) - 1px);
+  --text-xs--line-height: round(var(--ui-size) + 3px, 2px);
+  --text-sm: var(--ui-size);
+  --text-sm--line-height: round(var(--ui-size) + 5px, 2px);
+  --text-base: calc(var(--ui-size) + 1px);
+  --text-base--line-height: round(var(--ui-size) + 8px, 2px);
+  --shadow-lit: var(--lit);
+  --shadow-float:
+    inset 0 1px 0 rgb(255 255 255 / 6%), 0 0 0 1px rgb(255 255 255 / 9%), 0 2px 6px rgb(0 0 0 / 25%),
+    0 18px 44px -12px rgb(0 0 0 / 65%);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background: rgb(255 255 255 / 14%) content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(255 255 255 / 28%);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+  body {
+    background: var(--sidebar);
+    color: var(--foreground);
+    font: 400 var(--ui-size) / 1.4 var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Light text on dark looks heavier than it is, so code runs a little under regular. Ligatures
+     would hide the characters that SQL, paths and shells are made of. */
+  code,
+  pre,
+  .font-mono {
+    font-weight: 350;
+    font-variant-ligatures: none;
+  }
+  .bg-selected {
+    box-shadow: var(--lit);
+  }
+  /* One rule for everything that can be pressed, so no component sets its own cursor. */
+  :is(
+    a[href],
+    button,
+    summary,
+    select,
+    label:has(input:is([type='checkbox'], [type='radio'], [type='file']), [role='switch']),
+    [role='button'],
+    [role='checkbox'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='radio'],
+    [role='switch'],
+    [role='tab'],
+    [role='treeitem']
+  ):not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: pointer;
+  }
+  /* Every control changes state smoothly, also the ones that set no transition of their own. */
+  a,
+  button,
+  input,
+  label,
+  textarea,
+  [role='button'],
+  [role='option'],
+  [role='treeitem'] {
+    transition: var(--quick) var(--ease);
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+  }
+  /* Labels line up in a menu that mixes entries with and without a leading icon. */
+  [role='menu']:has([role='menuitem'] > :is(svg, img):first-child)
+    [role='menuitem']:not(:has(> :first-child:is(svg, img, span.size-4, [data-mark]))) {
+    padding-left: calc(1rem + var(--spacing) * 4) !important;
+  }
+  /* Browser controls that the kit does not wrap, drawn like the rest of it. */
+  input[type='checkbox'] {
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border-radius: 5px;
+    appearance: none;
+    vertical-align: -0.15em;
+    cursor: pointer;
+    background: var(--muted);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%);
+  }
+  input[type='checkbox']::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    background: var(--primary-foreground);
+    clip-path: polygon(12% 48%, 0 61%, 38% 95%, 100% 21%, 87% 9%, 37% 70%);
+    opacity: 0;
+    scale: 0.5;
+    transition: var(--quick) var(--ease);
+    transition-property: opacity, scale;
+  }
+  input[type='checkbox']:indeterminate::before {
+    clip-path: inset(40% 8%);
+  }
+  input[type='checkbox']:hover:not(:disabled) {
+    background: var(--accent);
+  }
+  input[type='checkbox']:is(:checked, :indeterminate),
+  input[type='checkbox']:is(:checked, :indeterminate):hover:not(:disabled) {
+    background: var(--primary);
+    box-shadow: none;
+  }
+  input[type='checkbox']:is(:checked, :indeterminate)::before {
+    opacity: 1;
+    scale: 1;
+  }
+  input[type='checkbox']:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin: 0 9px 2px 3px;
+    border: solid var(--faint);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: -45deg;
+    transition: rotate var(--base) var(--ease);
+  }
+  details[open] > summary::before {
+    rotate: 45deg;
+  }
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      height var(--base) var(--ease),
+      opacity var(--base) var(--ease),
+      content-visibility var(--base) allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+  /* An icon that replaces another, such as Copy and Check, grows into place. */
+  button > svg.lucide {
+    animation: icon var(--base) var(--ease);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  ::selection {
+    background: oklch(0.52 0.04 266 / 60%);
+  }
+  svg.lucide {
+    stroke-width: 1.75;
+    flex: none;
+  }
+}
+
+@utility drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+@utility no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+/* Leaves room in the title bar for the window buttons that Electron draws over the page. */
+@utility window-controls {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem);
+}
+@utility surface-float {
+  background: color-mix(in oklab, var(--popover) 84%, transparent);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: var(--shadow-float);
+}
+/* The window behind the panels: one dark tone, a touch lighter along the bottom. */
+@utility backdrop {
+  background: radial-gradient(70% 220px at 50% 100%, oklch(0.42 0.03 266 / 18%), transparent)
+    var(--sidebar);
+}
+/* A screen raised off the backdrop. Its tone is close to it, so the border does the separating. */
+@utility sheet {
+  margin-right: 6px;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--background);
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+/* Screens stay mounted while hidden. The display change waits for the fade in both directions. */
+@utility stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  transition:
+    opacity var(--base) var(--ease),
+    display var(--base) allow-discrete;
+  @starting-style {
+    opacity: 0;
+  }
+  &[inert] {
+    display: none;
+    opacity: 0;
+  }
+}
+/* Content that replaces other content, such as another page or tab. */
+@utility arrive {
+  animation: arrive var(--panel) var(--ease);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes icon {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+.glide-list {
+  position: relative;
+  isolation: isolate;
+}
+.glide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: var(--panel) var(--ease);
+  transition-property: translate, width, height, opacity;
+}
+
+@utility shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted-foreground) 35%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 65%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -25% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .shimmer {
+    background: none;
+    color: var(--muted-foreground);
+  }
+}
