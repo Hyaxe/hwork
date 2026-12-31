@@ -79,6 +79,8 @@ function start(o, sink, env) {
       if (mode) await set(mode.id, target)
       else await cli.rpc('session/set_mode', { sessionId, modeId: target })
     }
+    // OpenCode reports the model of its settings here, not the one the resumed session still uses.
+    const stale = agent.portable && !!o.resume
     let modelId = o.model
     if (agent.backend && modelId?.includes(':')) {
       const split = modelId.indexOf(':')
@@ -91,7 +93,7 @@ function start(o, sink, env) {
     if (legacyEffort && !modelId) throw new ProviderError('Choose a Grok model before setting effort.')
     if (legacyEffort && modelId)
       await cli.rpc('session/set_model', { sessionId, modelId, _meta: { reasoningEffort: o.effort } })
-    else if (modelId && (model?.currentValue ?? result.models?.currentModelId) !== modelId) {
+    else if (modelId && (stale || (model?.currentValue ?? result.models?.currentModelId) !== modelId)) {
       if (model || agent.autopilot || agent.backend) await set(model?.id ?? 'model', modelId)
       else await cli.rpc('session/set_model', { sessionId, modelId })
     }

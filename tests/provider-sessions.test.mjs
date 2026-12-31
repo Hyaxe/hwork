@@ -104,7 +104,7 @@ for (const [index, name] of ['Codex', 'Claude', 'OpenCode'].entries()) {
   })
 }
 
-test('session binding includes thread, project, profile, provider, model and permissions', (t) => {
+test('a portable session keeps its thread, project, preset and provider under any model and access', (t) => {
   const { sessions } = setup(t)
   const id = randomUUID()
   sessions.finish(sessions.begin(scope), done(id))
@@ -112,9 +112,7 @@ test('session binding includes thread, project, profile, provider, model and per
     { thread: 'another' },
     { index: 1 },
     { profileId: 'second' },
-    { folder: 'other' },
-    { model: 'different' },
-    { write: true }
+    { folder: 'other' }
   ]) {
     const target = { ...scope, ...change }
     assert.equal(sessions.status(target), 'new')
@@ -122,14 +120,20 @@ test('session binding includes thread, project, profile, provider, model and per
     assert.equal(session.resume, null)
     sessions.finish(session, done(randomUUID()))
   }
-  assert.equal(sessions.status({ ...scope, exe: 'updated.exe' }), 'ready', 'a CLI update keeps it')
+  for (const change of [{ exe: 'updated.exe' }, { model: 'different' }, { write: true }])
+    assert.equal(sessions.status({ ...scope, ...change }), 'ready')
+  const strict = { ...scope, thread: 'strict', index: 4 }
+  sessions.finish(sessions.begin(strict), done('session-1'))
+  assert.equal(sessions.status(strict), 'ready')
+  for (const change of [{ model: 'different' }, { write: true }])
+    assert.equal(sessions.status({ ...strict, ...change }), 'new', 'nobody confirmed that it can go on')
   assert.throws(() => sessions.begin({ ...scope, task: true }), /foreground/)
   const session = sessions.begin(scope)
   assert.equal(session.resume, id)
   assert.throws(
     () =>
       run(
-        { ...scope, write: true, session },
+        { ...scope, folder: 'other', session },
         () => {},
         () => assert.fail('Unexpected process launch')
       ),
@@ -169,6 +173,53 @@ test('session binding includes thread, project, profile, provider, model and per
   assert.equal(sessions.has({ ...scope, index: 1 }), true)
   sessions.forget(scope.thread)
   assert.equal(sessions.has({ ...scope, index: 1 }), false)
+})
+test('a session that had a model starts again for the default of the CLI', (t) => {
+  const { sessions } = setup(t)
+  const id = randomUUID()
+  sessions.finish(sessions.begin(scope), done(id))
+  const other = sessions.begin({ ...scope, model: 'other' })
+  assert.equal(other.resume, id)
+  sessions.finish(other, done(id))
+  const plain = { ...scope, model: '' }
+  const fresh = sessions.begin(plain)
+  assert.equal(fresh.resume, null)
+  assert.equal(fresh.seen, '')
+  const next = randomUUID()
+  sessions.finish(fresh, done(next))
+  assert.equal(sessions.begin(plain).resume, next)
+})
+test('sessions of an earlier version join without guessing which one is newer', (t) => {
+  const { db } = setup(t)
+  db.exec("CREATE TABLE turns(id TEXT PRIMARY KEY); INSERT INTO turns VALUES ('early'),('late')")
+  const add = (thread, model, write, seen, index = 0) => {
+    const id = index ? 'session-' + randomUUID() : randomUUID()
+    db.prepare(
+      "INSERT INTO provider_sessions(thread,provider,scope,state,session_id,ticket,seen) VALUES(?,?,?,'ready',?,'',?)"
+    ).run(
+      thread,
+      index,
+      JSON.stringify([index, 'project', model, write, '', process.env.CODEX_HOME || '']),
+      id,
+      seen
+    )
+    return id
+  }
+  const alone = add('alone', 'demo', false, null)
+  const newest = add('known', 'demo', true, 'late')
+  add('known', 'demo', false, 'early')
+  add('unknown', 'demo', false, null)
+  add('unknown', 'demo', true, null)
+  add('strict', 'demo', false, null, 4)
+  const sessions = createSessions(db)
+  const resume = (thread) => sessions.begin({ ...scope, thread }).resume
+  assert.equal(resume('alone'), alone)
+  assert.equal(resume('known'), newest)
+  assert.equal(resume('unknown'), null)
+  assert.match(
+    db.prepare("SELECT scope FROM provider_sessions WHERE thread='strict'").get().scope,
+    /demo/
+  )
 })
 test('native CLI errors do not expose internal diagnostics or resume identifiers', async (t) => {
   const { sessions } = setup(t)

@@ -42,6 +42,7 @@ function pool(host, gate) {
     const proxy = !!(endpoint?.path && host.agent?.handle && !host.test)
     const key = JSON.stringify([
       session?.scope,
+      o.model,
       o.effort,
       o.access,
       proxy ? 'relay' : endpoint?.url,

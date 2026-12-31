@@ -4,7 +4,7 @@ The default launch uses the Electron workspace. The earlier .NET application and
 
 ## Reproduce
 
-Use Node 22.23 or newer on Windows and install dependencies with npm ci. Run each command to completion before starting the next. Set HWORK_TEST_CODEX_LOCAL=1 for the isolated [Codex driver check](providers.md) and HWORK_TEST_GIT_HTTPS=1 to include the local HTTPS test when Git and OpenSSL are available. Keep emulators, VMs and live accounts out of these checks.
+Use Node 22.23 or newer on Windows and install dependencies with npm ci. Run each command to completion before starting the next. Set HWORK_TEST_CODEX_LOCAL=1 for the isolated [Codex driver check](providers.md), HWORK_TEST_CLI_LOCAL=1 for the [session check](providers.md#drivers-and-verification) of the installed CLIs and HWORK_TEST_GIT_HTTPS=1 to include the local HTTPS test when Git and OpenSSL are available. Keep emulators, VMs and live accounts out of these checks.
 
 1. npm test uses a single test worker. The last run used three partitions and passed 268 tests with two opt-in checks skipped. Coverage includes provider sessions with streaming, approvals, steering, queues and images, secret redaction across split output, thread drafts, the local HTTP and WebSocket transport, local Git operations and worktrees, file editing, Windows ConPTY, SSH host-key pinning, SFTP, tunnels, SQLite, resource grants with expiry and revocation, scheduling, usage, archive recovery and synthetic H3 import.
 2. npm run check reported 0 errors and 75 warnings, mostly const-tag deprecations.
@@ -50,7 +50,7 @@ The interface uses Geist and code uses JetBrains Mono, both bundled. A profile t
 
 ## Continuing a chat
 
-[Handing a chat over](providers.md#working-with-a-turn) to another access mode, model, provider or fork was tested with synthetic providers that record what they receive. How well a signed-in model goes on from that record has not been measured.
+[Handing a chat over](providers.md#working-with-a-turn) to another access mode, model, provider or fork was tested with synthetic providers that record what they receive. How well a signed-in model goes on from that record has not been measured. The installed Codex 0.154.0, Claude 2.1.358 and OpenCode 2.6.7 kept their session from Plan to Auto edit with another model and back, with a disposable home and a model on loopback. Other versions and providers have not been checked. On Windows, Codex turns Auto edit into read-only access unless its own configuration sets a Windows sandbox.
 
 ## Subagents
 

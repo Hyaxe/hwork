@@ -2,6 +2,14 @@
 const { wire } = require('./wire.cjs')
 const { reason } = require('./errors.cjs')
 const { items, clip, file, questions, answers } = require('./items.cjs')
+/**
+ * Said with a message, because a thread keeps the developer instructions it started with until it is
+ * compacted, and a plan that is approved goes on in the same thread. The sandbox enforces it.
+ */
+const accessNote = (access) =>
+  access === 'plan'
+    ? 'Access for this turn is Plan. Inspect and plan only. Do not modify files or run mutating tools.'
+    : `Access for this turn is ${{ ask: 'Ask', edits: 'Auto edit', full: 'Full' }[access || 'ask']}. An earlier plan-only instruction no longer applies.`
 const textInput = (text) => ({ type: 'text', text, text_elements: [] })
 function files(changes = []) {
   return changes.slice(0, 100).map((x) => file(x.path, x.diff, x.kind?.type || 'update'))
@@ -12,6 +20,7 @@ function start(o, sink) {
   let threadId,
     turnId,
     active = false,
+    noted = false,
     failure
   const cli = wire(o, ['app-server'], sink, receive)
   const [sandbox, approvalPolicy] = {
@@ -32,11 +41,7 @@ function start(o, sink) {
       approvalPolicy,
       model: o.model || undefined,
       ...(o.resume ? { threadId: o.resume, excludeTurns: true } : { ephemeral: !!o.task }),
-      developerInstructions:
-        embeds +
-        (o.access === 'plan'
-          ? '\nInspect and plan only. Do not modify files or run mutating tools.'
-          : ''),
+      developerInstructions: embeds,
       ...(o.endpoint
         ? {
             config: {
@@ -268,8 +273,16 @@ function start(o, sink) {
       const { turn } = await cli.rpc('turn/start', {
         threadId,
         input: [textInput(prompt), ...images.map(({ url }) => ({ type: 'image', url }))],
-        effort: o.effort || undefined
+        effort: o.effort || undefined,
+        ...(noted
+          ? {}
+          : {
+              additionalContext: {
+                hwork_access: { kind: 'application', value: accessNote(o.access) }
+              }
+            })
       })
+      noted = true
       if (active) turnId = turn.id
     },
     async steer(text) {

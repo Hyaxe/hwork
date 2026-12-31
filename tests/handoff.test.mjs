@@ -79,11 +79,20 @@ test('changing access, model or provider and forking keep the conversation', asy
   const same = await say(id, 'SECOND: use an LRU')
   assert.equal(same.prompt, 'SECOND: use an LRU', 'a session that goes on needs nothing')
 
-  const edits = await say(id, 'THIRD: go ahead', { access: 'edits' })
+  const edits = await say(id, 'THIRD: go ahead', { access: 'edits', model: 'other/model' })
+  assert.equal(edits.prompt, 'THIRD: go ahead')
+  assert.equal(edits.id, first.id, 'Codex goes on with its session')
+  assert.equal(edits.access, 'edits')
   const claude = await say(id, 'FOURTH: check it', { provider: 1 })
-  for (const { prompt } of [edits, claude])
+  for (const { prompt } of [claude])
     assert.match(prompt, /^Earlier messages[^]*FIRST: design a cache[^]*reply 1[^]*SECOND: use an LRU/)
   assert.match(claude.prompt, /THIRD: go ahead[^]*Current request:\nFOURTH: check it$/)
+
+  const grok = await api('new')
+  await say(grok, 'GROK FIRST', { provider: 4, access: 'plan' })
+  const strict = await say(grok, 'GROK SECOND', { access: 'edits' })
+  assert.equal(strict.resumed, false)
+  assert.match(strict.prompt, /GROK FIRST[^]*Current request:\nGROK SECOND$/)
 
   const row = await idle(id)
   assert.equal(row.history.at(-1).prompt, 'FOURTH: check it', 'the chat keeps what was typed')

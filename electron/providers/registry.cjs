@@ -15,15 +15,18 @@ const registry = (binary) =>
 const definitions = [
   cli('codex', 'codex', 'npm install -g @openai/codex', 'codex login', {
     demo: true,
-    home: 'CODEX_HOME'
+    home: 'CODEX_HOME',
+    portable: true
   }),
   cli('claude', 'claude', 'npm install -g @anthropic-ai/claude-code', 'claude auth login', {
     demo: true,
-    home: 'CLAUDE_CONFIG_DIR'
+    home: 'CLAUDE_CONFIG_DIR',
+    portable: true
   }),
   cli('opencode', 'opencode', 'npm install -g @opencode/cli', 'opencode auth login', {
     demo: true,
-    home: 'XDG_DATA_HOME'
+    home: 'XDG_DATA_HOME',
+    portable: true
   }),
   { unsupported: 'Cursor requires the Cursor Agent SDK and its credential store.' },
   cli('grok', 'acp', 'npm install -g @xai-official/grok', 'grok login', {

@@ -233,7 +233,7 @@ test('native context stays scoped, never leaks its identifier and can start fres
   assert.equal(calls[2].session.resume, null)
   const row = await api('load', { id })
   assert.equal(row.statuses[0][0], 'ready')
-  assert.equal(row.statuses[0][1], 'new')
+  assert.equal(row.statuses[0][1], 'ready', 'Codex goes on with write access')
   assert.equal(JSON.stringify(row).includes(first), false)
   await api('send', { id, provider: 0, task: true, native: true, prompt: 'test' })
   assert.equal(calls.at(-1).session, undefined)
