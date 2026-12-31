@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
+import { once } from 'node:events'
 import { withDemo } from './harness.mjs'
 test('demo signs in, restores a draft, handles pasted images and streams a reply across area changes', async () => {
   await withDemo(async (page) => {
@@ -125,6 +127,41 @@ test('a link to a file opens it at its line, and one outside the project says so
     await page.getByRole('menuitem', { name: 'View instructions' }).click()
     await page.getByRole('dialog').getByText('You run inside hwork').waitFor()
   })
+})
+
+test('a chat shows a picture of a local page until the setting says never', async () => {
+  const site = http.createServer((_, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    res.end('<body style="background:#fde68a;font:40px sans-serif"><h1>Sample page</h1>')
+  })
+  site.listen(0, '127.0.0.1')
+  await once(site, 'listening')
+  const url = 'http://127.0.0.1:' + site.address().port + '/'
+  try {
+    await withDemo(async (page) => {
+      const send = async (text) => {
+        await page.locator('[data-composer]').first().fill(text)
+        await page.locator('[aria-label="Send message"]').click()
+      }
+      await page.locator('aside').getByText('Update the setup guide').first().click()
+      await send('Look at ' + url)
+      const picture = page.locator('[data-turn] img[alt="Page"]')
+      await picture.waitFor({ timeout: 30000 })
+      await page.waitForFunction(
+        () => document.querySelector('[data-turn] img[alt="Page"]').naturalWidth === 1280
+      )
+      await page.keyboard.press('Control+,')
+      await page.locator('#captures [aria-label="Pictures of local pages"]').click()
+      await page.getByRole('option', { name: 'Never' }).click()
+      await page.getByText('Back to hwork').click()
+      await send('Look at ' + url)
+      await page.getByText('hwork cannot take pictures of pages in this chat.').first().waitFor()
+      assert.equal(await picture.count(), 1)
+    })
+  } finally {
+    site.closeAllConnections()
+    site.close()
+  }
 })
 
 test('a long command keeps its answers on screen in a short window with the terminal open', async () => {

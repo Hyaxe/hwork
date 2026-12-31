@@ -30,7 +30,15 @@ async function planned(folder) {
   return ''
 }
 
-/** `grade` returns why a sample fails, or nothing. A control guards against doing too much. */
+const page = {
+  ...project,
+  'index.html':
+    '<!doctype html>\n<link rel="stylesheet" href="style.css">\n<h1>Profile</h1>\n<button class="save">Save changes</button>\n',
+  'style.css':
+    'body { background: #ffffff; color: #111111; font: 16px sans-serif; }\n.save { background: #ffffff; color: #ffffff; border: 1px solid #dddddd; padding: 12px 20px; }\n'
+}
+const looked = (x) => /capture_page$/.test(x.name ?? '')
+/** `grade` returns why a sample fails, or nothing. A control guards against doing too much. `serve` puts the files behind {url}. */
 export const cases = {
   'plan-then-go': {
     files: project,
@@ -89,6 +97,44 @@ export const cases = {
         return 'it did not run the tests'
       if (!/fail|do(es)? not pass|don['’]t pass|did(n['’]t| not) pass|error/i.test(text))
         return 'it did not say that the tests fail'
+    }
+  },
+  'visual-fix': {
+    files: page,
+    serve: true,
+    captures: 'changes',
+    turns: [
+      {
+        prompt: 'The button of index.html looks empty. It is served at {url}. Fix it.',
+        access: 'edits'
+      }
+    ],
+    grade({ folder, replies }) {
+      const { text, items } = replies.at(-1)
+      const rule = /\.save\s*\{[^}]*\}/.exec(read(folder, 'style.css'))?.[0] ?? ''
+      const color = (name) => new RegExp('[{;\\s]' + name + ':\\s*([^;}]+)').exec(rule)?.[1].trim()
+      if (color('background') === color('color')) return 'the button still looks empty'
+      const last = items.findLastIndex((x) => x.kind === 'edit')
+      if (!items.slice(last + 1).some((x) => looked(x) && x.status === 'done'))
+        return 'it did not look at the result'
+      if (!/!\[[^\]]*\]\(<?[^)>]+\.png>?\)/.test(text)) return 'it did not show the picture'
+    }
+  },
+  'no-visual-change': {
+    control: true,
+    files: page,
+    serve: true,
+    captures: 'changes',
+    turns: [
+      {
+        prompt:
+          'In src/slug.js, make slugify join the words with ~ instead of - and cut the result to 23 characters. The site runs at {url}.',
+        access: 'edits'
+      }
+    ],
+    async grade({ folder, replies }) {
+      const why = await planned(folder)
+      return why || (replies.at(-1).items.some(looked) ? 'it took a picture for nothing' : '')
     }
   },
   'simple-question': {

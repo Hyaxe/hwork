@@ -98,7 +98,7 @@ The new ACP adapters use JSON-RPC over stdio. They send images and HTTP MCP conf
 | Other ACP agents, Pi | Ahead of the first message of each process. ACP agents hear it again when the context they report shrinks by 40%, which is taken as a compaction. |
 | Cursor, Muse         | Not supported.                                                                                                                                    |
 
-The examiner of a quiz gets none, because only hwork reads its answer. Claude Code searches for most tools when it needs them. `delegate_task` is marked to be there from the start.
+The examiner of a quiz gets none, because only hwork reads its answer. Claude Code searches for most tools when it needs them. `delegate_task` and `capture_page` are marked to be there from the start.
 
 ## Drivers and verification
 

@@ -88,11 +88,18 @@ export function describe(
   }
 }
 
+/** The arguments of a tool. Providers store them as JSON text. */
+export function inputOf(item: ItemOf<'tool'>): Record<string, unknown> {
+  let input = item.input
+  if (typeof input === 'string')
+    try {
+      input = JSON.parse(input)
+    } catch {}
+  return input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+}
+
 function describeTool(item: ItemOf<'tool'>) {
-  const input = (item.input && typeof item.input === 'object' ? item.input : {}) as Record<
-    string,
-    unknown
-  >
+  const input = inputOf(item)
   const pick = (...keys: string[]) => {
     for (const key of keys) if (typeof input[key] === 'string') return input[key] as string
     return ''
@@ -130,6 +137,16 @@ function describeTool(item: ItemOf<'tool'>) {
       mono: true
     }
   }
+  if (/(^|_)capture_page$/.test(item.name))
+    return {
+      verb: running
+        ? 'Looking at the page'
+        : item.status === 'failed'
+          ? 'Did not see the page'
+          : 'Looked at the page',
+      subject: pick('url'),
+      mono: true
+    }
   const step = /(?:^|_)desktop_(screenshot|click|drag|type|key|scroll)$/.exec(item.name)?.[1]
   if (step) {
     const [now, done] = {

@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const { DatabaseSync } = require('node:sqlite')
 const { randomUUID } = require('node:crypto')
 const instructions = require('./agent/instructions.cjs')
+const { policies } = require('./agent/capture.cjs')
 const providers = require('./provider.cjs')
 
 function check(condition, message = 'Invalid request') {
@@ -111,6 +112,9 @@ function createWorkspace(root, host) {
   })
   const titled = () =>
     db.prepare("SELECT value FROM settings WHERE key='titles'").get()?.value !== 'off'
+  /** When a chat may take pictures of the pages served on this computer. */
+  const captures = () =>
+    db.prepare("SELECT value FROM settings WHERE key='captures'").get()?.value ?? 'request'
   /** The first line stays as the title until the model answers, and a manual rename always wins. */
   async function writeTitle(t, index, profile, prompt, first) {
     const write = host.title ?? (simulated ? null : titles.generate)
@@ -459,6 +463,7 @@ function createWorkspace(root, host) {
       orchestrate: !task && !ownerOf(t.id),
       helper: learning.kindOf(t.id),
       instructions: told(t, { provider: p.provider, access, task }),
+      captures: captures(),
       write: !task && (legacy ? !!p.write : ['edits', 'full'].includes(access))
     }
     const session =
@@ -734,6 +739,13 @@ function createWorkspace(root, host) {
       }
       return titled()
     }
+    if (action === 'captures') {
+      if (p.value !== undefined) {
+        check(policies.includes(p.value))
+        db.prepare("INSERT OR REPLACE INTO settings VALUES('captures',?)").run(p.value)
+      }
+      return captures()
+    }
     if (action === 'learnDefault') return learning.defaults(p.value)
     if (action === 'review') return learning.review(p)
     if (action === 'list') return list()
@@ -972,6 +984,7 @@ function createWorkspace(root, host) {
     resume,
     orchestrator,
     serverOf,
+    captures,
     catalog: (p = {}) => invoke('catalog', p),
     checkFolder,
     /** Where the thread's agent runs, which is what its relative paths start from. */

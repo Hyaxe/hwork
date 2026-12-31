@@ -4,6 +4,7 @@ const { randomBytes, randomUUID } = require('node:crypto')
 const { DatabaseSync } = require('node:sqlite')
 const { tools, validate } = require('./tools.cjs')
 const orchestration = require('./orchestration.cjs')
+const capture = require('./capture.cjs')
 const control = require('../servers/control.cjs')
 const desk = require('../servers/desktop/control.cjs')
 const hour = 3600000
@@ -50,7 +51,9 @@ function createAgentTools({
   origin = '',
   orchestrator = () => null,
   /** The server a chat sits beside, if any. That chat finds it without a project link. */
-  serverOf = () => null
+  serverOf = () => null,
+  /** When a chat may take pictures of local pages: a policy of capture.cjs. */
+  captures = () => 'off'
 }) {
   const services = { servers, databases }
   const permissions = new Map(),
@@ -58,6 +61,7 @@ function createAgentTools({
     pending = new Set()
   const audit = path.join(root, 'resource-audit.jsonl')
   fs.mkdirSync(root, { recursive: true })
+  const camera = capture.createCapture(path.join(root, 'captures'))
   function revoke(key) {
     permissions.delete(key)
     for (const job of pending) if (job.key === key) job.controller.abort()
@@ -287,19 +291,33 @@ function createAgentTools({
       pending.delete(job)
     }
   }
+  async function picture(run, args, request) {
+    const job = { run, controller: new AbortController(), request }
+    pending.add(job)
+    try {
+      return await camera.take(args, {
+        turn: run.turn,
+        closed: origin ? [new URL(origin).port] : [],
+        signal: job.controller.signal
+      })
+    } finally {
+      pending.delete(job)
+    }
+  }
   const reply = (text, isError) => ({
     result: { ...(isError ? { isError } : {}), content: [{ type: 'text', text }] }
   })
   /** `instructions` is for a provider that has no better place for them. */
-  function endpoint(thread, turn, instructions = '') {
+  function endpoint(thread, turn, { instructions = '', access = '' } = {}) {
     const token = randomBytes(32).toString('base64url'),
       route = '/mcp/' + randomUUID()
-    const run = { thread, turn, token, instructions, closed: false }
+    const run = { thread, turn, token, instructions, access, closed: false }
     function close() {
       run.closed = true
       runs.delete(route)
       clearTimeout(run.timer)
       for (const job of pending) if (job.run === run) job.controller.abort()
+      camera.forget(turn)
       servers.finish?.(turn)
     }
     run.close = close
@@ -344,6 +362,7 @@ function createAgentTools({
       return res.writeHead(202).end()
     }
     const delegates = () => !!orchestrator()?.available(run.thread, run.turn)
+    const looks = () => capture.tool(captures(), run.access)
     if (method === 'initialize')
       return respond({
         result: {
@@ -359,7 +378,11 @@ function createAgentTools({
       })
     if (method === 'ping') return respond({ result: {} })
     if (method === 'tools/list')
-      return respond({ result: { tools: delegates() ? [...tools, ...orchestration.tools] : tools } })
+      return respond({
+        result: {
+          tools: [...tools, ...(delegates() ? orchestration.tools : []), looks()].filter(Boolean)
+        }
+      })
     if (method !== 'tools/call') return respond({ error: { code: -32601, message: 'Unknown method' } })
     if (orchestrator() && orchestration.known(params?.name))
       try {
@@ -371,7 +394,12 @@ function createAgentTools({
         return respond(reply(error.message, true))
       }
     try {
-      const value = await call(run, params.name, params.arguments || {}, id)
+      if (params?.name === 'capture_page' && !looks())
+        throw new capture.CaptureError('hwork cannot take pictures of pages in this chat.')
+      const value =
+        params?.name === 'capture_page'
+          ? await picture(run, params.arguments || {}, id)
+          : await call(run, params.name, params.arguments || {}, id)
       if (value?.image) {
         const { result } = reply(value.text)
         result.content.push({ type: 'image', ...value.image })
@@ -384,7 +412,8 @@ function createAgentTools({
         (raw.length > 32000 ? '\n[truncated]' : '')
       return respond(reply(text))
     } catch (error) {
-      if (error instanceof control.ControlError) return respond(reply(error.message, true))
+      if (error instanceof control.ControlError || error instanceof capture.CaptureError)
+        return respond(reply(error.message, true))
       return respond({
         result: {
           isError: true,

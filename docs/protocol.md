@@ -20,11 +20,11 @@ The error string stays compatible with existing clients. The optional detail obj
 
 ## Commands
 
-| Command | Data | Use |
-| --- | --- | --- |
-| `npm run dev` | real profile | daily work in the browser with hot reload |
-| `npm run demo` | temporary seeded profile, scripted provider | testing everything without accounts |
-| `npm run desktop` | real profile | Electron window |
+| Command           | Data                                        | Use                                       |
+| ----------------- | ------------------------------------------- | ----------------------------------------- |
+| `npm run dev`     | real profile                                | daily work in the browser with hot reload |
+| `npm run demo`    | temporary seeded profile, scripted provider | testing everything without accounts       |
+| `npm run desktop` | real profile                                | Electron window                           |
 
 ## Interactions replace native dialogs
 
@@ -49,6 +49,7 @@ Existing `workspace` actions stay. A turn row now carries `items`, and a thread 
 - `workspace.usage { op: 'reset', provider: 0 }` spends one saved Codex reset. It returns `reset`, `nothingToReset`, `noCredit` or `alreadyRedeemed`. Clients ask the person first.
 - `workspace.analytics` returns the usage report and edits prices. See [Usage](usage.md). `{ op: 'read', days, force }` starts reading CLI session files and returns `{ reading, done, total, failed }` or null. Progress follows as `{ event: 'usage', reading, done, total, failed }`.
 - `workspace.titles { value }` reads or sets whether the model names new threads. The title changes later, with a `thread` event.
+- `workspace.captures { value }` reads or sets when a model may take [pictures of local pages](attachments.md#pictures-of-local-pages): `off`, `request` (the default) or `changes`. It applies from the next message.
 - `workspace.projects { op: 'list', refresh }` returns `{ folder, name, hue, picture, icon, missing }` per registered folder. `picture` is a data URL, `null` to follow `icon` (the one found in the folder) or `''` for initials. `{ op: 'edit', folder, name, hue, picture }` changes only the fields it carries and accepts PNG, JPEG or WebP data URLs up to 256 KB. `{ op: 'remove', folder }` archives its threads and unregisters it without touching files. Changes push a `projects` event.
 - `workspace.configure { id, ...settings }` persists the composer choices for the thread and becomes the default for new threads.
 - `workspace.send { id, prompt, attachments }` uses thread settings. While a reply runs it queues; `{ steer: true }` adds the message to the running turn when the provider supports it.
@@ -69,19 +70,19 @@ Turn rows include `model`, `effort`, `usage: { input, output, cacheRead }` and `
 
 Every item has `{ id, kind, status: 'running'|'done'|'failed'|'declined', started, finished }`.
 
-| kind | fields |
-| --- | --- |
-| `user` | `text` (steered user message) |
-| `text` | `text` (markdown) |
-| `reasoning` | `text` |
-| `command` | `command, cwd, output, exitCode` |
-| `edit` | `files: [{ path, change: 'add'|'update'|'delete', diff, added, removed }]` |
-| `tool` | `server, name, input, output, resource?: { kind: 'servers'|'databases', id, name }` |
-| `search` | `query` |
-| `plan` | `steps: [{ text, status: 'pending'|'running'|'done' }]` |
-| `choice` | `question, answer, why, marked`. A decision in Learn mode |
-| `subagent` | `title, text`. Subagents that hwork runs add `thread, provider, model` |
-| `notice` | `level: 'info'|'warn'|'error', text` |
+| kind        | fields                                                                 |
+| ----------- | ---------------------------------------------------------------------- |
+| `user`      | `text` (steered user message)                                          |
+| `text`      | `text` (markdown)                                                      |
+| `reasoning` | `text`                                                                 |
+| `command`   | `command, cwd, output, exitCode`                                       |
+| `edit`      | `files: [{ path, change: 'add'                                         | 'update'                 | 'delete', diff, added, removed }]` |
+| `tool`      | `server, name, input, output, resource?: { kind: 'servers'             | 'databases', id, name }` |
+| `search`    | `query`                                                                |
+| `plan`      | `steps: [{ text, status: 'pending'                                     | 'running'                | 'done' }]`                         |
+| `choice`    | `question, answer, why, marked`. A decision in Learn mode              |
+| `subagent`  | `title, text`. Subagents that hwork runs add `thread, provider, model` |
+| `notice`    | `level: 'info'                                                         | 'warn'                   | 'error', text`                     |
 
 ### Requests
 

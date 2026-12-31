@@ -3,6 +3,7 @@ const { wire } = require('./wire.cjs')
 const { items, clip } = require('./items.cjs')
 const { reason, ProviderError } = require('./errors.cjs')
 const { tools } = require('../agent/tools.cjs')
+const capture = require('../agent/capture.cjs')
 const { ahead } = require('../agent/instructions.cjs')
 const orchestration = require('../agent/orchestration.cjs')
 
@@ -22,7 +23,11 @@ function start(o, sink) {
         o.endpoint && o.access !== 'plan'
           ? JSON.stringify({
               ...o.endpoint,
-              tools: o.orchestrate ? [...tools, ...orchestration.tools] : tools
+              tools: [
+                ...tools,
+                ...(o.orchestrate ? orchestration.tools : []),
+                capture.tool(o.captures, o.access)
+              ].filter(Boolean)
             })
           : ''
     },

@@ -80,6 +80,8 @@ Cards for attached text, code colours in messages, the login text of later shell
 
 Pictures, the large view, a missing file and audio playback were exercised in headless Edge with synthetic files, and path rules, ranges and origin checks with unit tests. No signed-in model has produced one yet, and the Codex image generation item follows the schema printed by the installed CLI without a live run.
 
+[Pictures of local pages](attachments.md#pictures-of-local-pages) were taken with the installed Chrome from synthetic pages, including redirects, sockets and frames towards hwork, a slow page and a stopped turn. Edge, macOS and Linux were not tried.
+
 The bar of the large view, its zoom, dragging, thumbnails, copying and Escape were exercised in headless Chrome or Edge, and its place beside the window buttons was measured in a hidden Electron window.
 
 Pictures on a server were opened in headless Chrome or Edge over loopback SSH. Remote video and audio were not played.

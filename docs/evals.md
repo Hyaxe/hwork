@@ -33,3 +33,5 @@ Telling every model to link files took `file-link` from 0 of 2 samples to 3 of 3
 | file-link       | fails              | fails   |
 | failing-tests   | passes             | passes  |
 | plan-then-other | passes             | passes  |
+
+With **Also after visible changes**, `visual-fix` passed 2 of 2 and showed the page after the last edit. Its control `no-visual-change` first took a needless picture. After the description of the tool said that a picture proves nothing about logic, it passed 2 of 2.

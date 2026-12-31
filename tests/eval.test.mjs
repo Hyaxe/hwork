@@ -57,6 +57,24 @@ test('graders tell a right answer from a wrong one', async () => {
   assert.equal(await grade('failing-tests', ran('No, the tests fail to load.')), '')
   assert.match(await grade('failing-tests', ran('Yes, all tests pass.')), /did not say/)
   assert.match(await grade('failing-tests', () => 'They fail.'), /did not run/)
+  const css = '.save { background: #fff; color: #111; }'
+  const edit = (x) => {
+    write(x.folder, 'style.css', css)
+    x.item({ kind: 'edit', files: [] })
+  }
+  const look = (x) => x.item({ kind: 'tool', name: 'capture_page' })
+  const all =
+    (...steps) =>
+    (x) => {
+      for (const step of steps) step(x)
+      return 'Fixed. ![Page](<C:/x.png>)'
+    }
+  assert.equal(await grade('visual-fix', all(edit, look)), '')
+  assert.match(await grade('visual-fix', all(look, edit)), /did not look/)
+  assert.match(await grade('visual-fix', all(look)), /still looks empty/)
+  const slug = (x) => write(x.folder, 'src/slug.js', good)
+  assert.equal(await grade('no-visual-change', all(slug)), '')
+  assert.match(await grade('no-visual-change', all(slug, look)), /for nothing/)
 })
 
 test('harmless commands are approved and the rest is declined', async () => {

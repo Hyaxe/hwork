@@ -41,15 +41,27 @@ export async function sample(
     servers: async () => [],
     databases: async () => [],
     ask: () => 'deny',
-    orchestrator: () => workspace.orchestrator
+    orchestrator: () => workspace.orchestrator,
+    captures: () => workspace.captures?.() ?? 'off'
   })
   const server = http.createServer(agent.handle).listen(0, '127.0.0.1')
   await once(server, 'listening')
   agent.setOrigin('http://127.0.0.1:' + server.address().port)
+  const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' }
+  const site = test.serve
+    ? http.createServer((req, res) => {
+        const file = path.join(folder, path.basename(req.url === '/' ? 'index.html' : req.url))
+        if (!fs.existsSync(file)) return res.writeHead(404).end()
+        res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Cache-Control': 'no-store' })
+        res.end(fs.readFileSync(file))
+      })
+    : null
+  if (site) await once(site.listen(0, '127.0.0.1'), 'listening')
+  const url = 'http://127.0.0.1:' + site?.address().port + '/'
   let changed = () => {}
   workspace = load('./electron/workspace.cjs').createWorkspace(root, {
     agent,
-    agentEndpoint: (thread, turn) => agent.endpoint(thread, turn),
+    agentEndpoint: agent.endpoint,
     title: async () => '',
     ...host,
     push(event) {
@@ -69,6 +81,7 @@ export async function sample(
   })
   try {
     workspace.registerProject(folder)
+    if (test.captures) await workspace.invoke('captures', { value: test.captures })
     const id = await workspace.invoke('new', { folder: fs.realpathSync(folder) })
     for (const turn of test.turns) {
       const index = turn.provider ?? provider
@@ -78,7 +91,7 @@ export async function sample(
         access: turn.access,
         ...(index === provider ? { model, effort } : { model: '', effort: '' })
       })
-      await workspace.invoke('send', { id, prompt: turn.prompt })
+      await workspace.invoke('send', { id, prompt: turn.prompt.replace('{url}', url) })
       const deadline = Date.now() + 240000
       while (!(await workspace.invoke('load', { id })).history.at(-1).finished) {
         if (Date.now() > deadline) {
@@ -117,6 +130,8 @@ export async function sample(
     agent.close()
     server.closeAllConnections()
     server.close()
+    site?.closeAllConnections()
+    site?.close()
     await fs.promises
       .rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
       .catch(() => console.error('Left behind: ' + root))

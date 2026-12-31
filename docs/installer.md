@@ -10,7 +10,7 @@ Open the setup program and follow the wizard. It installs for the current user w
 - The program is not signed. Windows SmartScreen may show "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**.
 - Provider CLIs and Git are not included. Install them and sign in as usual.
 
-`scripts/package-windows.cjs` leaves out typings, source maps, native sources and packages that Vite already bundled. Keep a package under `dependencies` only when `electron`, `server` or the database engine loads it at run time.
+`scripts/package-windows.cjs` leaves out typings, source maps, native sources and packages that Vite already bundled. Keep a package under `dependencies` only when `electron`, `server` or the database engine loads it at run time. `playwright-core` is one, about 12 MB unpacked, because it drives the browser for [pictures of local pages](attachments.md#pictures-of-local-pages). No browser is included.
 
 ## Updates
 

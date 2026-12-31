@@ -11,7 +11,7 @@
   import { duration } from '$lib/app/format'
   import type { Item } from '$lib/app/types'
   import { useChat } from './context'
-  import { describe, textOf } from './work'
+  import { describe, inputOf, textOf } from './work'
   import Highlight from './Highlight.svelte'
   import Markdown from './Markdown.svelte'
   import MediaCard from './MediaCard.svelte'
@@ -47,15 +47,10 @@
   )
   /** A picture the agent looked at. It has no text to show. */
   const seen = $derived.by(() => {
+    if (item.kind === 'tool' && /(?:^|_)capture_page$/.test(item.name))
+      return /!\[Page\]\(<([^>\n]+)>\)/.exec(textOf(item.output))?.[1] ?? ''
     if (item.kind !== 'tool' || !/^(?:read|read_file|view|view_image)$/i.test(item.name)) return ''
-    let input: unknown = item.input
-    if (typeof input === 'string')
-      try {
-        input = JSON.parse(input)
-      } catch {
-        return ''
-      }
-    const { file_path, filePath, path } = (input ?? {}) as Record<string, unknown>
+    const { file_path, filePath, path } = inputOf(item)
     const file = file_path ?? filePath ?? path
     return typeof file === 'string' && sourceOf(file)?.type === 'image' ? file : ''
   })

@@ -52,6 +52,12 @@ export const entries: {
     label: 'Learn mode',
     words: 'quiz tutor teach questions review recommended decide study'
   },
+  {
+    page: 'general',
+    id: 'captures',
+    label: 'Pictures of local pages',
+    words: 'screenshot capture browser chrome edge localhost visual'
+  },
   { page: 'general', id: 'titles', label: 'Thread titles', words: 'name rename model automatic' },
   { page: 'general', id: 'send-key', label: 'Send messages with', words: 'enter ctrl composer key' },
   {

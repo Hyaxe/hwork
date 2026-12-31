@@ -21,6 +21,8 @@
   let defaults = $state<Settings>()
   let titles = $state(true)
   let learn = $state(false)
+  type Captures = 'off' | 'request' | 'changes'
+  let captures = $state<Captures>('request')
   const provider = $derived(app.providers.find((p) => p.index === defaults?.provider))
   const model = $derived(provider?.models.find((m) => m.id === (defaults?.model || provider?.default)))
   const models = $derived([
@@ -39,6 +41,7 @@
       defaults = await call<Settings>('workspace', 'defaults')
       titles = await call<boolean>('workspace', 'titles')
       learn = await call<boolean>('workspace', 'learnDefault')
+      captures = await call<Captures>('workspace', 'captures')
     } catch (error) {
       app.error(error)
     }
@@ -60,6 +63,16 @@
       learn = await call<boolean>('workspace', 'learnDefault', { value })
     } catch (error) {
       learn = !value
+      app.error(error)
+    }
+  }
+  async function takePictures(value: Captures) {
+    const before = captures
+    captures = value
+    try {
+      captures = await call<Captures>('workspace', 'captures', { value })
+    } catch (error) {
+      captures = before
       app.error(error)
     }
   }
@@ -191,6 +204,23 @@
     <Switch
       aria-label="Start new threads in Learn mode"
       bind:checked={() => learn, (on) => void startLearning(on)}
+    />
+  </Row>
+  <Row
+    id="captures"
+    label="Pictures of local pages"
+    hint="The model can look at a page on localhost in a hidden Chrome or Edge of its own, without your tabs or sign-ins. The picture goes to its provider."
+  >
+    <Select
+      aria-label="Pictures of local pages"
+      class="w-60"
+      value={captures}
+      onChange={(value) => void takePictures(value as Captures)}
+      options={[
+        { value: 'off', label: 'Never' },
+        { value: 'request', label: 'When asked or needed' },
+        { value: 'changes', label: 'Also after visible changes' }
+      ]}
     />
   </Row>
 </Section>

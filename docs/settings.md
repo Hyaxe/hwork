@@ -2,7 +2,7 @@
 
 Open Settings from the gear in the status bar or with `Ctrl+,`. It covers the window and keeps the workspace behind it as it was. Search finds single settings and jumps to them. Escape clears the search first, then closes Settings.
 
-- **General** sets the provider, model, reasoning effort and access for new threads, the key that sends a message, and notifications. It shows the version of hwork and [updates it](installer.md#updates). It also turns [model-written titles](providers.md#thread-titles) and [Learn mode](learning.md) for new threads on or off. The defaults are one shared record. Changing the model or access inside a thread changes them too. Notifications are off until you turn them on, which asks the browser for permission. They appear only while hwork is in the background and never include message text.
+- **General** sets the provider, model, reasoning effort and access for new threads, the key that sends a message, and notifications. It shows the version of hwork and [updates it](installer.md#updates). It also says when a model may take [pictures of local pages](attachments.md#pictures-of-local-pages), and turns [model-written titles](providers.md#thread-titles) and [Learn mode](learning.md) for new threads on or off. The defaults are one shared record. Changing the model or access inside a thread changes them too. Notifications are off until you turn them on, which asks the browser for permission. They appear only while hwork is in the background and never include message text.
 - **Projects** lists the folders hwork works with. Each can have its own name, a picture and a color. Click, drop or paste a picture: it is cropped to a small square and kept in the workspace, never in the folder. Without one, hwork shows the icon it finds in the folder, such as `public/favicon.svg`, or the initials. **Remove project** archives its threads and leaves the files alone. Adding the folder again, or restoring one of its threads, brings the name and picture back. The project name at the top of a thread and the thread's context menu lead here too.
 - **Appearance** changes text sizes, fonts, chat width and density at once. Geist and JetBrains Mono are bundled. The other fonts in the lists are the ones installed on this computer. Reset restores the look and keeps every other preference.
 - **Providers** manages the three command line tools and their [named configurations](providers.md). Sign-in stays in each CLI. It also [updates them](providers.md#updates). "Sign-in found" means that credentials exist, not that hwork verified them.
@@ -13,43 +13,43 @@ Open Settings from the gear in the status bar or with `Ctrl+,`. It covers the wi
 
 ## Default keys
 
-| Group | Action | Default |
-| --- | --- | --- |
-| Navigate | Search everything | Ctrl+K, Ctrl+Shift+P |
-| Navigate | Go to Threads | Ctrl+1 |
-| Navigate | Go to Servers | Ctrl+2 |
-| Navigate | Go to Databases | Ctrl+3 |
-| Navigate | Filter the sidebar | Alt+S |
-| Navigate | Open settings | Ctrl+, |
-| Navigate | Manage projects | Alt+P |
-| Navigate | Show usage | Alt+U |
-| Navigate | Show keyboard shortcuts | Ctrl+/, F1 |
-| Threads | New thread | Ctrl+N, Ctrl+Shift+O |
-| Threads | Next thread | Alt+Down |
-| Threads | Previous thread | Alt+Up |
-| Threads | Next thread that needs you | Alt+J |
-| Threads | Add a project folder | Alt+O |
-| This thread | Write a message | Alt+L |
-| This thread | Choose the model | Alt+M |
-| This thread | Choose the reasoning effort | Alt+E |
-| This thread | Choose what it may do | Alt+A |
-| This thread | Stop the reply | Ctrl+. |
-| This thread | Jump to the latest message | Alt+End |
-| This thread | Rename | F2 |
-| This thread | Pin or unpin | Alt+Shift+P |
-| This thread | Settle or reopen | Alt+Shift+S |
-| This thread | Archive | Alt+Shift+A |
-| Panels | Show or hide the sidebar | Ctrl+B |
-| Panels | Show or hide changes | Ctrl+Shift+G |
-| Panels | Show or hide files | Ctrl+P |
-| Panels | Show or hide the terminal | Ctrl+J |
-| Panels | Show or hide server and database access | Alt+G |
-| Tabs | New query, terminal or thread | Alt+N |
-| Tabs | Close the tab or panel | Alt+W |
-| Tabs | Reopen a closed query or table | Alt+Shift+T |
-| Tabs | Next tab | Alt+Right |
-| Tabs | Previous tab | Alt+Left |
-| Tabs | New connection, server or project | Alt+Shift+N |
+| Group       | Action                                  | Default              |
+| ----------- | --------------------------------------- | -------------------- |
+| Navigate    | Search everything                       | Ctrl+K, Ctrl+Shift+P |
+| Navigate    | Go to Threads                           | Ctrl+1               |
+| Navigate    | Go to Servers                           | Ctrl+2               |
+| Navigate    | Go to Databases                         | Ctrl+3               |
+| Navigate    | Filter the sidebar                      | Alt+S                |
+| Navigate    | Open settings                           | Ctrl+,               |
+| Navigate    | Manage projects                         | Alt+P                |
+| Navigate    | Show usage                              | Alt+U                |
+| Navigate    | Show keyboard shortcuts                 | Ctrl+/, F1           |
+| Threads     | New thread                              | Ctrl+N, Ctrl+Shift+O |
+| Threads     | Next thread                             | Alt+Down             |
+| Threads     | Previous thread                         | Alt+Up               |
+| Threads     | Next thread that needs you              | Alt+J                |
+| Threads     | Add a project folder                    | Alt+O                |
+| This thread | Write a message                         | Alt+L                |
+| This thread | Choose the model                        | Alt+M                |
+| This thread | Choose the reasoning effort             | Alt+E                |
+| This thread | Choose what it may do                   | Alt+A                |
+| This thread | Stop the reply                          | Ctrl+.               |
+| This thread | Jump to the latest message              | Alt+End              |
+| This thread | Rename                                  | F2                   |
+| This thread | Pin or unpin                            | Alt+Shift+P          |
+| This thread | Settle or reopen                        | Alt+Shift+S          |
+| This thread | Archive                                 | Alt+Shift+A          |
+| Panels      | Show or hide the sidebar                | Ctrl+B               |
+| Panels      | Show or hide changes                    | Ctrl+Shift+G         |
+| Panels      | Show or hide files                      | Ctrl+P               |
+| Panels      | Show or hide the terminal               | Ctrl+J               |
+| Panels      | Show or hide server and database access | Alt+G                |
+| Tabs        | New query, terminal or thread           | Alt+N                |
+| Tabs        | Close the tab or panel                  | Alt+W                |
+| Tabs        | Reopen a closed query or table          | Alt+Shift+T          |
+| Tabs        | Next tab                                | Alt+Right            |
+| Tabs        | Previous tab                            | Alt+Left             |
+| Tabs        | New connection, server or project       | Alt+Shift+N          |
 
 With the chat of a server open, the keys to write, choose the model or effort, stop and jump to the latest message act on that chat.
 

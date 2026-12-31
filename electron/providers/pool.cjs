@@ -41,13 +41,17 @@ function pool(host, gate) {
     const endpoint =
       o.helper === 'examiner'
         ? undefined
-        : host.agentEndpoint?.(thread, turn, definitions[index].tells === 'tools' ? o.instructions : '')
+        : host.agentEndpoint?.(thread, turn, {
+            instructions: definitions[index].tells === 'tools' ? o.instructions : '',
+            access: o.access
+          })
     const proxy = !!(endpoint?.path && host.agent?.handle && !host.test)
     const key = JSON.stringify([
       session?.scope,
       o.model,
       o.effort,
       o.access,
+      o.captures,
       proxy ? 'relay' : endpoint?.url,
       proxy ? null : endpoint?.headers
     ])

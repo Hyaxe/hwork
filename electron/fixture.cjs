@@ -65,22 +65,33 @@ function desktopSample(o, topic, call) {
           (/!\[[^\]]*\]\([^)\n]+\)/.exec(output)?.[0].replace(/^/, '\n\n') ?? ' The step is done.')
   }
 }
+/** Takes a real picture of a page that runs on this computer. */
+function pageSample(o, url, signal) {
+  return {
+    name: 'capture_page',
+    input: { url },
+    result: () => callTool(o, signal, 'capture_page', { url }),
+    say: (output, isError) =>
+      isError ? output : 'This is the page.\n\n' + /!\[Page\]\(<.+>\)/.exec(output)[0]
+  }
+}
+async function callTool(o, signal, name, args) {
+  const response = await fetch(o.endpoint.url, {
+    method: 'POST',
+    signal,
+    headers: { ...o.endpoint.headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: randomUUID(),
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })
+  })
+  return (await response.json()).result
+}
 /** A chat beside a server types through the real tools too, with the approvals they ask for. */
 async function serverSample(o, topic, signal) {
-  const call = async (name, args) => {
-    const response = await fetch(o.endpoint.url, {
-      method: 'POST',
-      signal,
-      headers: { ...o.endpoint.headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: randomUUID(),
-        method: 'tools/call',
-        params: { name, arguments: { resource: o.server, ...args } }
-      })
-    })
-    return (await response.json()).result
-  }
+  const call = (name, args) => callTool(o, signal, name, { resource: o.server, ...args })
   const listed = (await call('list_resources', { resource: undefined })).content[0].text
   const resources = JSON.parse(listed.slice(listed.indexOf('\n')))
   if (resources.find((row) => row.id === o.server)?.protocol === 'rdp')
@@ -138,8 +149,11 @@ function start(o, sink) {
       await stream('text', demo.learn(o.helper, prompt))
       return stop || sink({ event: 'complete' })
     }
-    if (o.server && o.endpoint) {
-      const { name, input, result, say } = await serverSample(o, topic, halt.signal)
+    const page = /^look at (http\S+)$/i.exec(topic)?.[1]
+    if ((o.server || page) && o.endpoint) {
+      const { name, input, result, say } = page
+        ? pageSample(o, page, halt.signal)
+        : await serverSample(o, topic, halt.signal)
       const fields = { server: 'hwork', name, input }
       item('tool', { ...fields, output: '' }, 'running', 'typed')
       const { isError, content } = await result()

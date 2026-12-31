@@ -14,7 +14,7 @@ Run `node --test tests/attachments.test.mjs tests/provider-engine.test.mjs` for 
 
 Send to chat in terminals, server files, Files, Changes and Databases adds a card to the message instead of raw text. Click a card to read all of it (rows from a database open as a grid), or remove it before sending. Cards stay in the draft, the queue and **Edit as new**. Nothing is shared before you send.
 
-A card travels inside the prompt, after the typed text, as a fenced block: ```` ```text attached="Terminal output from Orbit Edge" kind=terminal ````. Kinds are terminal, code, query, data and error. Every provider receives it as plain Markdown, and the interface turns it back into a card (`src/lib/chat/snippet.ts`). A card holds up to 40,000 characters. Longer terminal output keeps its end, everything else its start, with a note. It is a copy: later changes to the file or terminal do not reach it.
+A card travels inside the prompt, after the typed text, as a fenced block: ` ```text attached="Terminal output from Orbit Edge" kind=terminal `. Kinds are terminal, code, query, data and error. Every provider receives it as plain Markdown, and the interface turns it back into a card (`src/lib/chat/snippet.ts`). A card holds up to 40,000 characters. Longer terminal output keeps its end, everything else its start, with a note. It is a copy: later changes to the file or terminal do not reach it.
 
 ## Images, video and audio in replies
 
@@ -25,3 +25,15 @@ Click a picture for the large view. Its bar shows the name, the size in pixels a
 Files are read from this computer when the message is shown, so a file that is moved or deleted leaves an "unavailable" note, and one that is overwritten shows its new content the next time. Relative paths start at the thread's folder. Pictures are limited to 50 MiB. Network paths are never opened, because Windows would send your sign-in to that host.
 
 **Web images load directly from their site**, as in H3 Code. That site sees your address and that the message was opened, but no referrer.
+
+## Pictures of local pages
+
+A model can look at a page that runs on this computer with the `capture_page` tool (`electron/agent/capture.cjs`). It opens the address in a headless Chrome or Edge of its own, returns the picture with the errors of the page, and saves it as PNG in the `captures` folder of the profile, where it stays until you delete it. The picture goes to the provider of the chat, like any other tool result.
+
+**Settings → General → Pictures of local pages** decides when: **Never**, **When asked or needed** (the default) or **Also after visible changes**, which asks the model for one picture at the end of a visible change. With Never, in Plan and on a computer without Chrome or Edge the model does not hear of the tool, and a call is refused.
+
+- The browser starts clean for each picture. It has none of your tabs, cookies, extensions or sign-ins, so a page behind a sign-in shows its sign-in.
+- Only `http` and `https` on `localhost`, `127.0.0.1` and `[::1]` work, and the page must already be running. The browser cannot connect to the port of hwork. A page that goes to another host gives no picture, but the request reaches that host. Scripts, images and fonts of the page load from the web as usual.
+- It only loads the page. It does not click or type. Loading it runs its code, also in **Ask first**, without a question.
+- At most two pictures are taken at once and six per turn, each within 25 seconds. They stop with the turn.
+- A whole page is cut at 8,000 pixels. The model receives at most 1,568 pixels per side, and the file keeps the full size.

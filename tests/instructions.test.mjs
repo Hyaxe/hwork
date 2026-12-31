@@ -37,7 +37,7 @@ test('each provider is told once, by its own channel', async (t) => {
   const ws = createWorkspace(root, {
     test: true,
     push() {},
-    agentEndpoint(thread, turn, instructions) {
+    agentEndpoint(thread, turn, { instructions }) {
       seen.push({ served: instructions })
       return { url: 'http://localhost/mcp', headers: {}, close() {} }
     },

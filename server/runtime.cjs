@@ -80,7 +80,8 @@ function createRuntime({ root, demo = false, ui: injected, origin, release: sour
     ask: (...args) => workspace.ask?.(...args) ?? false,
     changed: (thread) => push({ event: 'grants', thread }),
     orchestrator: () => workspace.orchestrator,
-    serverOf: (thread) => workspace.serverOf?.(thread) ?? null
+    serverOf: (thread) => workspace.serverOf?.(thread) ?? null,
+    captures: () => workspace.captures?.() ?? 'off'
   })
   if (origin) agent.setOrigin?.(origin)
   const host = {
