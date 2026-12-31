@@ -258,6 +258,7 @@ type Saved = {
   active?: string
   shells?: { key: string; server: string; terminal: string }[]
   filesOpen?: boolean
+  statsOpen?: boolean
   filesWidth?: number
   paths?: Record<string, string>
   collapsed?: string[]
@@ -281,6 +282,7 @@ class Servers {
   /** The server whose overview is shown when no tab is open. */
   picked = $state('')
   filesOpen = $state(true)
+  statsOpen = $state(true)
   filesWidth = $state(340)
   collapsed = $state<string[]>([])
   hiddenFiles = $state(false)
@@ -364,6 +366,7 @@ class Servers {
       return {}
     }
     this.filesOpen = saved.filesOpen ?? true
+    this.statsOpen = saved.statsOpen ?? true
     this.filesWidth = saved.filesWidth ?? 340
     this.collapsed = saved.collapsed ?? []
     this.hiddenFiles = saved.hiddenFiles ?? false
@@ -383,6 +386,7 @@ class Servers {
         terminal
       })),
       filesOpen: this.filesOpen,
+      statsOpen: this.statsOpen,
       filesWidth: this.filesWidth,
       paths: this.#paths,
       collapsed: this.collapsed,

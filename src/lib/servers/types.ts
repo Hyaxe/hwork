@@ -42,6 +42,24 @@ export type Entry = {
   symlink: boolean
 }
 
+export type Usage = { used: number; total: number }
+export type Stats = {
+  supported: true
+  host: string
+  cores: number | null
+  /** Percent in use. Null, like the rates, until there are two samples to compare. */
+  cpu: number | null
+  history: number[]
+  load: number[]
+  memory: Usage
+  swap: Usage | null
+  /** `up` and `down` are bytes per second, the others are bytes since the server started. */
+  network: { up: number | null; down: number | null; sent: number; received: number }
+  uptime: number
+  users: { name: string; count: number }[]
+  disks: (Usage & { mount: string; percent: number })[]
+}
+
 export type Leaf = { shell: string }
 export type Split = {
   id: string

@@ -46,6 +46,7 @@ test('demo signs in, restores a draft, handles pasted images and streams a reply
           .first()
           .dblclick()
         await page.locator('.xterm:visible').first().waitFor()
+        await page.locator('[aria-label="Live stats of Orbit Edge"]').getByText('GB /').waitFor()
       }
       if (area === 'Databases') {
         await page.locator('[aria-label="New query"]').first().click()

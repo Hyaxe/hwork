@@ -117,6 +117,65 @@ Type help for the commands this host understands.
 
 Last login: Tue Dec 29 21:15:22 2026 from 10.20.0.7
 `
+/** What the stats script of electron/servers/stats.cjs prints on a small busy host. */
+function sampler(stream) {
+  const started = Date.now() - 42.3 * 86400000
+  const count = { busy: 9e6, idle: 9e7, sent: 48.2e9, received: 131.6e9 }
+  let last = Date.now() - 2000
+  stream.setEncoding('utf8')
+  stream.on('end', () => {
+    stream.exit(0)
+    stream.end()
+  })
+  stream.on('error', () => {})
+  stream.on('data', (chunk) => {
+    for (const line of chunk.split('\n')) {
+      if (line !== 'hwork_sample') continue
+      const now = Date.now()
+      const seconds = (now - last) / 1000
+      const wave = Math.sin(now / 9000)
+      const busy = 0.24 + wave * 0.12 + Math.random() * 0.14
+      last = now
+      count.busy += Math.round(seconds * 400 * busy)
+      count.idle += Math.round(seconds * 400 * (1 - busy))
+      count.sent += Math.round(seconds * (310000 + wave * 90000 + Math.random() * 60000))
+      count.received += Math.round(seconds * (84000 + wave * 20000 + Math.random() * 30000))
+      const free = 4760000 - Math.round(wave * 120000)
+      stream.write(`@@begin
+@@host
+orbit-edge
+@@cpu
+cpu  ${count.busy} 0 0 ${count.idle} 0 0 0 0 0 0
+@@cores
+4
+@@memory
+MemTotal:        8126464 kB
+MemAvailable:    ${free} kB
+SwapTotal:       2097152 kB
+SwapFree:        2031616 kB
+@@load
+0.42 0.36 0.33 2/142 9120
+@@uptime
+${((now - started) / 1000).toFixed(2)} 9000000.00
+@@routes
+Iface Destination Gateway
+ens5 00000000 0114140A
+@@network
+    lo: 900000 10 0 0 0 0 0 0 900000 10 0 0 0 0 0 0
+  ens5: ${count.received} 10 0 0 0 0 0 0 ${count.sent} 10 0 0 0 0 0 0
+@@users
+orbit    pts/0        2026-12-31 09:12 (10.20.0.7)
+orbit    pts/1        2026-12-31 09:40 (10.20.0.7)
+@@disks
+Filesystem     1024-blocks      Used Available Capacity Mounted on
+/dev/vda1         83886080  31037849  52848231      37% /
+/dev/vda15          106496      6390    100106       6% /boot/efi
+/dev/vdb1        209715200 176160768  33554432      84% /var/lib/orders
+@@end
+`)
+    }
+  })
+}
 function shell(stream, tree, command, live, greeting = '') {
   const interactive = command === undefined
   let line = '',
@@ -303,7 +362,9 @@ async function startDemoServer({ keyboard = false } = {}) {
           shell(yes(), tree, undefined, live, greeted ? '' : motd)
           greeted = true
         })
-        session.on('exec', (yes, no, info) => shell(yes(), tree, info.command, live))
+        session.on('exec', (yes, no, info) =>
+          info.command === 'sh' ? sampler(yes()) : shell(yes(), tree, info.command, live)
+        )
         session.on('sftp', (yes) => sftp(yes(), tree))
       })
     )

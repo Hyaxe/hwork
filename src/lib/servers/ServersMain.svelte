@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import Activity from '@lucide/svelte/icons/activity'
   import Down from '@lucide/svelte/icons/rows-2'
   import Files from '@lucide/svelte/icons/folder'
   import Import from '@lucide/svelte/icons/file-down'
@@ -16,6 +17,7 @@
   import Overview from './Overview.svelte'
   import ServerDialog from './ServerDialog.svelte'
   import SplitView from './SplitView.svelte'
+  import StatsBar from './StatsBar.svelte'
   import Tabs from './Tabs.svelte'
   import Tunnels from './Tunnels.svelte'
   import { servers } from './state.svelte'
@@ -53,6 +55,19 @@
           >
         {/if}
         <Tunnels {server} />
+        <Tip text={servers.statsOpen ? 'Hide live stats' : 'Show live stats'}
+          >{#snippet children({ props })}<Button
+              {...props}
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Live stats"
+              aria-pressed={servers.statsOpen}
+              onclick={() => {
+                servers.statsOpen = !servers.statsOpen
+                servers.remember()
+              }}><Activity /></Button
+            >{/snippet}</Tip
+        >
         {#if tab}
           <Tip text={servers.filesOpen ? 'Hide files' : 'Show files'}
             >{#snippet children({ props })}<Button
@@ -122,6 +137,9 @@
       </aside>
     {/if}
   </div>
+  {#if server?.connected && servers.statsOpen}
+    {#key server.sessionId}<StatsBar {server} />{/key}
+  {/if}
 </section>
 
 {#if servers.dialog?.kind === 'edit'}

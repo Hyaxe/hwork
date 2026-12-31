@@ -6,6 +6,7 @@ const { createVault } = require('../vault.cjs')
 const { profile, parseConfig } = require('./profiles.cjs')
 const { connection } = require('./connection.cjs')
 const { terminal, exec } = require('./channels.cjs')
+const { stats } = require('./stats.cjs')
 const { request, openTunnel, closeTunnel, port } = require('./network.cjs')
 const { invoke, listFiles, textFile, transfer, removeTree, remotePath } = require('./files.cjs')
 
@@ -250,6 +251,7 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
         jobs.delete(key)
       }
     }
+    if (action === 'stats') return stats(session)
     if (action === 'terminal') return terminal(session, push)
     if (['attach', 'input', 'resize', 'closeTerminal'].includes(action)) {
       const term = data.terminalId
