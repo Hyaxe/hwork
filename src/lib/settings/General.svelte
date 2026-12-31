@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Select, Skeleton, Switch } from '$lib/ui'
+  import { Button, Select, Skeleton, Switch } from '$lib/ui'
   import { call } from '$lib/api'
   import { app } from '$lib/app/app.svelte'
   import { modelName, providerMarks, providerNames } from '$lib/app/format'
@@ -71,6 +71,30 @@
     }
     preferences.set({ notifications: on })
   }
+  const release = $derived(app.release)
+  const releaseHint = $derived.by(() => {
+    if (!release) return
+    if (!release.supported) return 'This copy does not update itself. The one from the installer does.'
+    switch (release.phase) {
+      case 'checking':
+        return 'Checking for a new version.'
+      case 'downloading':
+        return 'Downloading ' + release.latest + ', ' + release.percent + '%.'
+      case 'ready':
+        return release.latest + ' is ready. Restarting waits for replies and closes open terminals.'
+      case 'waiting':
+        return (
+          release.latest +
+          ' installs after ' +
+          (release.replies === 1 ? '1 reply ends.' : release.replies + ' replies end.')
+        )
+      case 'installing':
+        return 'Installing ' + release.latest + '. hwork opens again in a moment.'
+      case 'failed':
+        return release.error ?? undefined
+    }
+    return 'Looks for a new version on GitHub every few hours and downloads it. You choose when to restart.'
+  })
   const sending: { value: SendKey; label: string }[] = [
     { value: 'enter', label: 'Enter' },
     { value: 'mod-enter-multiline', label: 'Enter, or Ctrl Enter after a line break' },
@@ -187,3 +211,25 @@
     />
   </Row>
 </Section>
+
+{#if release}
+  <Section title="Updates">
+    <Row id="release" label="hwork {release.current}" hint={releaseHint}>
+      {#if release.phase === 'ready'}
+        <Button size="sm" onclick={() => app.installRelease()}>Restart to update</Button>
+      {:else if release.phase === 'waiting'}
+        <Button variant="ghost" size="sm" onclick={() => app.installRelease('cancel')}>Cancel</Button>
+        <Button variant="secondary" size="sm" onclick={() => app.installRelease('install', true)}
+          >Restart now</Button
+        >
+      {:else if release.supported}
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!['idle', 'failed'].includes(release.phase)}
+          onclick={() => app.checkRelease(true)}>Check for updates</Button
+        >
+      {/if}
+    </Row>
+  </Section>
+{/if}

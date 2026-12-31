@@ -55,6 +55,12 @@ export const entries: {
     words: 'windows alerts background finished'
   },
   {
+    page: 'general',
+    id: 'release',
+    label: 'hwork updates',
+    words: 'version new upgrade download restart about'
+  },
+  {
     page: 'projects',
     id: 'project-list',
     label: 'Projects',

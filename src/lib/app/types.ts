@@ -174,6 +174,16 @@ export type ProviderUpdate = {
   } | null
 }
 export type ProviderUpdates = { enabled: boolean; checking: boolean; rows: ProviderUpdate[] }
+/** hwork itself. Only the installed app is `supported`. */
+export type Release = {
+  supported: boolean
+  current: string
+  latest: string | null
+  phase: 'idle' | 'checking' | 'downloading' | 'ready' | 'waiting' | 'installing' | 'failed'
+  percent: number
+  replies: number
+  error: string | null
+}
 export type Grant = {
   thread: string
   kind: 'servers' | 'databases'

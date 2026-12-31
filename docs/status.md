@@ -1,6 +1,6 @@
 # Windows desktop status
 
-The default launch uses the Electron workspace. The earlier .NET application and its test results do not apply. The browser and desktop share one workspace. Windows supports the built checkout, an unpacked x64 folder and an unsigned [installer](installer.md). None updates itself.
+The default launch uses the Electron workspace. The earlier .NET application and its test results do not apply. The browser and desktop share one workspace. Windows supports the built checkout, an unpacked x64 folder and an unsigned [installer](installer.md). The installed app [updates itself](installer.md#updates). The other two do not.
 
 ## Reproduce
 
@@ -55,6 +55,10 @@ The interface uses Geist and code uses JetBrains Mono, both bundled. A profile t
 ## Provider updates
 
 Updating a provider from Settings was tested with synthetic installers, including waiting for replies, cancelling, failures and holding new replies, and driven in the browser demo. On this computer the detection was checked against real npm installs of Codex and OpenCode and a native Claude, and `npm outdated` answered for both packages. No real CLI has been updated by hwork, and the version pages of Claude, Codex and Fx have not been contacted.
+
+## Updates of hwork
+
+The [updater](installer.md#updates) was tested with a synthetic source: spacing of checks, download progress, waiting for replies, cancelling, forcing and failures. electron-updater itself ran against a local feed, where it skipped the same version, discarded a file with the wrong hash and downloaded a newer one. The offer, the wait and a failed restart were driven in the browser demo. No version has been published yet, so the check against GitHub, the partial download, the silent install over an open hwork and the restart have not been tried.
 
 ## Provider expansion
 

@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, shell } = require('electron')
+const fs = require('node:fs')
 const path = require('node:path')
 const { startServer } = require('../server/http.cjs')
 const smoke = process.argv.includes('--smoke')
@@ -23,11 +24,38 @@ if (!smoke) {
     win?.focus()
   })
 }
+/** Only a copy made by the installer has this file, which says where new versions are published. */
+function release() {
+  if (smoke || !app.isPackaged || !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml')))
+    return
+  const updater = require('electron-updater').autoUpdater
+  updater.logger = null
+  updater.autoDownload = false
+  updater.autoInstallOnAppQuit = false
+  return {
+    updater,
+    async install() {
+      // The setup program ends whatever is still open, so the runtime saves its work first.
+      quitting = true
+      const reopen = () => {
+        app.relaunch()
+        app.exit()
+      }
+      updater.once('error', reopen)
+      await owner.close().catch(() => {})
+      try {
+        updater.quitAndInstall(true, true)
+      } catch {
+        reopen()
+      }
+    }
+  }
+}
 app
   .whenReady()
   .then(async () => {
     Menu.setApplicationMenu(null)
-    const options = { root: app.getPath('userData'), demo: smoke }
+    const options = { root: app.getPath('userData'), demo: smoke, release: release() }
     try {
       owner = await startServer({ ...options, port: smoke ? 0 : 5173 })
     } catch (error) {

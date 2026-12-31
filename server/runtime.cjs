@@ -26,7 +26,7 @@ function optional(file, factory, ...args) {
     })
   }
 }
-function createRuntime({ root, demo = false, ui: injected, origin }) {
+function createRuntime({ root, demo = false, ui: injected, origin, release: source }) {
   const listeners = new Set()
   function push(event) {
     for (const send of listeners) send(event)
@@ -135,6 +135,11 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
     push,
     confirm
   })
+  const release = require('../electron/release.cjs').createRelease({
+    source: source ?? (demo ? require('../electron/demo/release.cjs').release() : null),
+    running: () => workspace.running?.() ?? 0,
+    changed: (value) => push({ event: 'release', value })
+  })
   const modules = new Map(
     Object.entries({
       workspace,
@@ -147,6 +152,10 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
       terminal,
       servers,
       databases,
+      release: (action, p) => {
+        if (action !== 'update') throw Error('Unknown update action.')
+        return release.invoke(p)
+      },
       ui: interactions,
       grants: (a, p) => agent.grants(a, p)
     })
@@ -246,6 +255,7 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
       closed = true
       listeners.clear()
       interactions.close()
+      release.close()
       for (const service of [files, git, terminal, agent, workspace, servers, databases, seeded, vault])
         await service?.close?.()
     }

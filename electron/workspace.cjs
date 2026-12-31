@@ -936,6 +936,8 @@ function createWorkspace(root, host) {
     /** Where the thread's agent runs, which is what its relative paths start from. */
     folderOf: (id) => thread(id).folder || scratch,
     registerProject,
+    /** Replies in progress, with those of subagents. */
+    running: () => runs.size,
     close() {
       closed = true
       updates.close()

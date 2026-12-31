@@ -3,6 +3,7 @@
   import Clock from '@lucide/svelte/icons/calendar-clock'
   import Chart from '@lucide/svelte/icons/chart-no-axes-column'
   import Update from '@lucide/svelte/icons/circle-arrow-up'
+  import Restart from '@lucide/svelte/icons/rotate-cw'
   import { Popover, Skeleton, Spinner, Tip } from '$lib/ui'
   import { fade } from '$lib/ui/motion'
   import { preferences } from '$lib/settings/preferences.svelte'
@@ -44,6 +45,21 @@
       >
     {/snippet}
   </Tip>
+  {#if app.release && ['ready', 'waiting', 'installing'].includes(app.release.phase)}
+    {@const { phase, latest } = app.release}
+    <button
+      transition:fade
+      class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-foreground hover:bg-accent"
+      title={phase === 'ready'
+        ? 'Install hwork ' + latest + ' and open it again'
+        : 'hwork ' + latest + ' installs when the replies in progress end'}
+      onclick={() => (phase === 'ready' ? app.installRelease() : (app.settingsPage = 'general'))}
+      >{#if phase === 'ready'}<Restart class="size-3.5" />Restart to update{:else}<Spinner />{phase ===
+        'waiting'
+          ? 'Update waiting'
+          : 'Restarting'}{/if}</button
+    >
+  {/if}
   {#if app.outdated.length}
     {@const names = app.outdated.map((row) => providerNames[row.provider]).join(', ')}
     <button

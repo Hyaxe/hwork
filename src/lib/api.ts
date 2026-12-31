@@ -2,7 +2,16 @@ import { createSubscriber } from 'svelte/reactivity'
 import { writable } from 'svelte/store'
 
 export type Module =
-  'workspace' | 'providers' | 'grants' | 'ui' | 'databases' | 'servers' | 'git' | 'files' | 'terminal'
+  | 'workspace'
+  | 'providers'
+  | 'grants'
+  | 'ui'
+  | 'databases'
+  | 'servers'
+  | 'git'
+  | 'files'
+  | 'terminal'
+  | 'release'
 export type Push = { event: string; [key: string]: any }
 type Status = 'connecting' | 'open' | 'lost'
 declare global {

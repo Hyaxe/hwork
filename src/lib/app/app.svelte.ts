@@ -11,6 +11,7 @@ import type {
   Project,
   Provider,
   ProviderUpdates,
+  Release,
   Resource,
   Settings,
   Thread,
@@ -83,6 +84,7 @@ class App extends Chat {
   updates = $state.raw<ProviderUpdates>({ enabled: true, checking: false, rows: [] })
   /** Providers with a newer version, whether or not hwork can install it. */
   outdated = $derived(this.updates.enabled ? this.updates.rows.filter((row) => row.behind) : [])
+  release = $state.raw<Release | null>(null)
   resources = $state<Resource[]>([])
   interactions = $state<Interaction[]>([])
   toasts = $state<Toast[]>([])
@@ -130,6 +132,7 @@ class App extends Chat {
       void this.loadResources()
       void this.checkLimits()
       void this.checkUpdates()
+      void this.checkRelease()
     } catch (error) {
       this.failure = (error as Error).message
     }
@@ -141,7 +144,7 @@ class App extends Chat {
     const visible = () =>
       document.visibilityState === 'visible' &&
       this.ready &&
-      void (this.checkLimits(), this.checkUpdates())
+      void (this.checkLimits(), this.checkUpdates(), this.checkRelease())
     const limits = setInterval(visible, 300000)
     document.addEventListener('visibilitychange', visible)
     return () => {
@@ -268,6 +271,33 @@ class App extends Chat {
     )
   }
 
+  /** The runtime asks GitHub every few hours, so this is cheap to call. */
+  async checkRelease(force = false) {
+    try {
+      this.#released(await call('release', 'update', { op: 'check', force }))
+    } catch (error) {
+      if (force) this.error(error)
+    }
+  }
+  /** Closes hwork, replaces it and opens it again, once the replies in progress end. */
+  async installRelease(op: 'install' | 'cancel' = 'install', now = false) {
+    try {
+      this.#released(await call('release', 'update', { op, now }))
+    } catch (error) {
+      this.error(error)
+    }
+  }
+  #released(next: Release) {
+    const before = this.release?.phase
+    this.release = next
+    if (next.phase === 'ready' && (before === 'downloading' || before === 'checking'))
+      this.toast('hwork ' + next.latest + ' is ready to install', 'info', {
+        label: 'Restart',
+        run: () => void this.installRelease()
+      })
+    else if (next.phase === 'failed' && before === 'installing') this.toast(next.error!, 'error')
+  }
+
   async loadResources() {
     const [servers, databases] = await Promise.all([
       call('servers', 'list').catch(() => []),
@@ -376,6 +406,8 @@ class App extends Chat {
         return void this.loadProjects()
       case 'provider-updates':
         return this.#updated(frame.value)
+      case 'release':
+        return this.#released(frame.value)
       case 'servers':
       case 'databases':
         return void this.loadResources()
@@ -397,6 +429,7 @@ class App extends Chat {
         void this.loadProjects()
         void this.loadResources()
         void this.checkUpdates()
+        void this.checkRelease()
         void this.refresh().catch(() => {})
         void call('ui', 'pending').then(
           (pending) => (this.interactions = pending),

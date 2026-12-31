@@ -12,7 +12,8 @@ On Windows install Node 22.23 or newer and run **npm ci** in a clean checkout. C
 - **npm run dev** opens it with hot reload, for working on hwork itself.
 - **npm run demo -- --port 5234** opens a temporary workspace with synthetic data and scripted replies. Add **--no-open** to print a private sign-in URL. See [browser development](docs/web-dev.md).
 - **npm run desktop** builds and opens Electron. **npm start** reuses the last build. **Open hwork.cmd** builds if needed.
-- **npm run installer** makes `artifacts/installer/hwork-setup-<version>.exe`. See [installer](docs/installer.md).
+- **npm run installer** makes `artifacts/installer/hwork-setup-<version>.exe`. See [installer](docs/installer.md). The installed app updates itself.
+- **npm run release** publishes that installer on GitHub for the installed copies.
 - In the unpacked Windows x64 distribution, keep the application folder together and run **hwork.exe**. It includes its own runtime.
 
 Browser and Electron share the hwork profile and attach to the same running instance. Keep the launch URL private. Git operations require Git on PATH. Configure and sign in to your provider CLI before a real turn, which can incur charges.
