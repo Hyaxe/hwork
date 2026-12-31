@@ -1,5 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
+const media = require('../electron/media.cjs')
 const { createUI, credential, local } = require('./ui.cjs')
 /** The forms that carry a typed password to the vault. */
 const signsIn = { databases: ['add', 'edit', 'test'], servers: ['save', 'test'] }
@@ -78,7 +79,8 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
     origin,
     ask: (...args) => workspace.ask?.(...args) ?? false,
     changed: (thread) => push({ event: 'grants', thread }),
-    orchestrator: () => workspace.orchestrator
+    orchestrator: () => workspace.orchestrator,
+    serverOf: (thread) => workspace.serverOf?.(thread) ?? null
   })
   if (origin) agent.setOrigin?.(origin)
   const host = {
@@ -229,6 +231,8 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
       if (agent.handle) return agent.handle(req, res)
       res.writeHead(503).end('Agent tools unavailable.')
     },
+    /** Pictures, video and sound that messages point to. */
+    media: (req, res) => media.serve(req, res, workspace.folderOf),
     async close() {
       listeners.clear()
       interactions.close()

@@ -1,25 +1,40 @@
 <script lang="ts">
-  import { marked, type Token, type Tokens } from 'marked'
+  import type { Token, Tokens } from 'marked'
   import DOMPurify from 'dompurify'
   import { parseSeries, type Series } from './series'
   import SeriesChart from './SeriesChart.svelte'
   import Code from './Code.svelte'
+  import MediaCard from './MediaCard.svelte'
+  import { markdown, nested, sourceOf, split, type Embed } from './media'
+  import { viewer } from './viewer.svelte'
+  import { useChat } from './context'
   import { files } from '$lib/files/state.svelte'
   import { app } from '$lib/app/app.svelte'
 
-  let { text, live = false }: { text: string; live?: boolean } = $props()
+  let {
+    text,
+    live = false,
+    base = ''
+  }: {
+    text: string
+    live?: boolean
+    /** Folder that relative image paths start from, inside the project. */
+    base?: string
+  } = $props()
 
+  const chat = useChat()
   type Part =
     | { kind: 'html'; html: string }
     | { kind: 'code'; code: string; lang: string }
     | { kind: 'chart'; data: Series }
+    | { kind: 'media'; embeds: Embed[] }
   const tags =
     'p br em strong code ul ol li table tr td th thead tbody blockquote hr h1 h2 h3 h4 h5 h6 s del a input'.split(
       ' '
     )
 
   function clean(group: Token[]) {
-    return DOMPurify.sanitize(marked.parser(group), {
+    return DOMPurify.sanitize(markdown.parser(group), {
       ALLOWED_TAGS: tags,
       ALLOWED_ATTR: ['href', 'align', 'type', 'checked', 'disabled', 'start']
     })
@@ -31,9 +46,24 @@
       if (group.length) result.push({ kind: 'html', html: clean(group) })
       group = []
     }
-    for (const token of marked.lexer(text)) {
+    for (const token of markdown.lexer(text)) {
       if (token.type !== 'code') {
-        group.push(token)
+        const embeds = nested(token)
+        if (!embeds.length) {
+          group.push(token)
+          continue
+        }
+        // Parts of their own, so text that keeps arriving below never redraws a picture.
+        flush()
+        if (token.type === 'paragraph')
+          for (const part of split(token as Tokens.Paragraph))
+            if (Array.isArray(part)) result.push({ kind: 'media', embeds: part })
+            else result.push({ kind: 'html', html: clean([part]) })
+        else {
+          group.push(token)
+          flush()
+          result.push({ kind: 'media', embeds })
+        }
         continue
       }
       flush()
@@ -45,6 +75,18 @@
     return result
   })
 
+  /** Opens the viewer on one picture, with every other picture of this message beside it. */
+  function open(embed: Embed) {
+    const all = parts
+      .flatMap((part) => (part.kind === 'media' ? part.embeds : []))
+      .filter((e) => sourceOf(e.href, base)?.type === 'image')
+    viewer.show(
+      all.map((e) => ({ ...e, base })),
+      all.indexOf(embed),
+      chat.thread?.id
+    )
+  }
+
   /** Web links open outside. Everything else is treated as a project file, with an optional line. */
   function follow(event: MouseEvent) {
     const link = (event.target as HTMLElement).closest('a')
@@ -55,6 +97,10 @@
     if (/^[a-z]+:/i.test(href) && !/^[a-z]:[\\/]/i.test(href)) return
     const [, path, line] = /^(.*?)(?:(?::|#L)(\d+))?$/.exec(decodeURIComponent(href)) ?? []
     if (!path) return
+    const media = sourceOf(href, base)
+    if (media?.type === 'image')
+      return viewer.show([{ href, alt: link.textContent ?? '', base }], 0, chat.thread?.id)
+    if (chat !== app) return
     app.panelTab = 'files'
     files.open(path, line ? +line : undefined)
   }
@@ -65,6 +111,14 @@
   {#each parts as part, i (i)}
     {#if part.kind === 'html'}{@html part.html}
     {:else if part.kind === 'chart'}<SeriesChart data={part.data} />
+    {:else if part.kind === 'media'}
+      <div class="my-3 flex flex-wrap items-start gap-2">
+        {#each part.embeds as embed, n (n)}<MediaCard
+            {...embed}
+            {base}
+            onopen={() => open(embed)}
+          />{/each}
+      </div>
     {:else}<Code code={part.code} lang={part.lang} live={live && i === parts.length - 1} />{/if}
   {/each}
 </div>

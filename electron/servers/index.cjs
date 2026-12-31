@@ -7,6 +7,7 @@ const { profile, parseConfig } = require('./profiles.cjs')
 const { connection } = require('./connection.cjs')
 const { terminal, exec } = require('./channels.cjs')
 const { stats } = require('./stats.cjs')
+const { ControlError, control, bind, typed } = require('./control.cjs')
 const { request, openTunnel, closeTunnel, port } = require('./network.cjs')
 const { invoke, listFiles, textFile, transfer, removeTree, remotePath } = require('./files.cjs')
 
@@ -55,7 +56,9 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       ...row,
       connected: !!session?.ready,
       sessionId: session?.ready ? session.sessionId : null,
-      terminals: Array.from(session?.terms.keys() || [], (id) => ({ id })),
+      terminals: Array.from(session?.terms.values() || [], ({ id, chat }) =>
+        chat ? { id, chat } : { id }
+      ),
       tunnels: Array.from(session?.tunnels.values() || [], ({ id, target, remotePort, localPort }) => ({
         id,
         target,
@@ -253,6 +256,11 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
     }
     if (action === 'stats') return stats(session)
     if (action === 'terminal') return terminal(session, push)
+    if (action === 'bind') {
+      bind(session, data.thread, data.terminalId)
+      changed()
+      return true
+    }
     if (['attach', 'input', 'resize', 'closeTerminal'].includes(action)) {
       const term = data.terminalId
         ? session.terms.get(data.terminalId)
@@ -267,12 +275,15 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
         )
           throw Error('Input too long.')
         term.opening = false
+        typed(term, data.text)
         await new Promise((resolve, reject) =>
           term.stream.write(data.text, (error) => (error ? reject(error) : resolve()))
         )
-      } else if (action === 'resize')
-        term.stream.setWindow(Math.min(port(data.rows), 500), Math.min(port(data.cols), 1000), 0, 0)
-      else term.stream.close()
+      } else if (action === 'resize') {
+        term.rows = Math.min(port(data.rows), 500)
+        term.cols = Math.min(port(data.cols), 1000)
+        term.stream.setWindow(term.rows, term.cols, 0, 0)
+      } else term.stream.close()
       return true
     }
     if (action === 'tunnel') {
@@ -337,6 +348,12 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
       signal?.removeEventListener('abort', abort)
       sftp.end()
     }
+  }
+  /** Terminal tools of a chat. Only the agent tools call this, after checking its grant. */
+  dispatch.control = async (id, thread, name, args, signal) => {
+    const session = sessions.get(id)
+    if (!session?.ready || session.closed) throw new ControlError('This server is not connected.')
+    return control(session, push, thread, name, args, signal)
   }
   dispatch.forward = async (id, target, remotePort, signal) => {
     const session = await dial(find(id))

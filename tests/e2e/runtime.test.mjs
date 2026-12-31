@@ -103,6 +103,65 @@ test('keys reach projects, threads and tabs, and a renamed project shows everywh
   })
 })
 
+test('a long command keeps its answers on screen in a short window with the terminal open', async () => {
+  await withDemo(
+    async (page) => {
+      await page.locator('aside').getByText('Update the setup guide').first().click()
+      await page.locator('[data-composer]').first().fill('Ask for approval with a long command')
+      await page.keyboard.press('Enter')
+      const allow = page.getByRole('button', { name: /Allow once/ })
+      await allow.waitFor()
+      await page.locator('[aria-label="Terminal"]').first().click()
+      await page.locator('[aria-label="Project terminal"]').waitFor()
+      await page.waitForTimeout(700)
+      const reachable = await allow.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return button.contains(hit)
+      })
+      await page.screenshot({ path: 'artifacts/ui/a-terminal.png' })
+      assert.ok(reachable, 'The approval buttons are covered or off screen')
+      await allow.click({ timeout: 3000 })
+      await allow.waitFor({ state: 'detached' })
+    },
+    { width: 1000, height: 640 }
+  )
+})
+
+test('a new thread is listed as a draft only while something is written', async () => {
+  await withDemo(async (page) => {
+    const rows = page.locator('[data-thread]')
+    const drafts = rows.filter({ hasText: 'Draft' })
+    await rows.first().waitFor()
+    const before = await rows.count()
+    await page.locator('[aria-label="New thread"]').click()
+    await page.locator('main h1[title="New thread"]').waitFor()
+    await page.waitForTimeout(500)
+    assert.equal(await rows.count(), before)
+
+    const editor = page.locator('[data-composer]').first()
+    await editor.fill('An idea for later')
+    await drafts.waitFor()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: 'artifacts/ui/draft.png' })
+    await editor.fill('')
+    await drafts.waitFor({ state: 'detached' })
+    await editor.fill('An idea for later')
+    await drafts.waitFor()
+
+    await page.locator('[aria-label="New thread"]').click()
+    await page.waitForFunction(() => document.querySelector('[data-composer]')?.value === '')
+    assert.equal(await rows.count(), before + 1)
+    await drafts.click()
+    await page.waitForFunction(
+      () => document.querySelector('[data-composer]')?.value === 'An idea for later'
+    )
+    await page.keyboard.press('Enter')
+    await drafts.waitFor({ state: 'detached' })
+    assert.equal(await rows.count(), before + 1)
+  })
+})
+
 test('a new thread finds its project by typing and hands the focus back to the text', async () => {
   await withDemo(async (page) => {
     await page.locator('[aria-label="New thread"]').click()
@@ -138,36 +197,92 @@ test('a new thread finds its project by typing and hands the focus back to the t
   })
 })
 
-test('a new thread is listed as a draft only while something is written', async () => {
+test('a chat beside a server runs an approved command in a terminal of its own', async () => {
   await withDemo(async (page) => {
-    const rows = page.locator('[data-thread]')
-    const drafts = rows.filter({ hasText: 'Draft' })
-    await rows.first().waitFor()
-    const before = await rows.count()
-    await page.locator('[aria-label="New thread"]').click()
-    await page.locator('main h1[title="New thread"]').waitFor()
-    await page.waitForTimeout(500)
-    assert.equal(await rows.count(), before)
+    await page.locator('nav[aria-label="Areas"] button').filter({ hasText: 'Servers' }).click()
+    await page
+      .locator('nav[aria-label="Servers"]')
+      .getByText('Orbit Edge', { exact: true })
+      .first()
+      .dblclick()
+    await page.locator('.xterm:visible').first().waitFor()
+    const tabs = page.locator('[data-server-tabs] [role=tab]')
+    /** What each open terminal printed. Its text is drawn, so the page does not hold it. */
+    const screens = () =>
+      page.evaluate(async () => {
+        const { call } = await import('/src/lib/api.ts')
+        const [{ id, terminals }] = (await call('servers', 'list')).filter((s) => s.connected)
+        return Promise.all(
+          terminals.map(async (t) => (await call('servers', 'attach', { id, terminalId: t.id })).output)
+        )
+      })
+    assert.equal(await tabs.count(), 1)
 
-    const editor = page.locator('[data-composer]').first()
-    await editor.fill('An idea for later')
-    await drafts.waitFor()
-    await page.waitForTimeout(400)
-    await page.screenshot({ path: 'artifacts/ui/draft.png' })
-    await editor.fill('')
-    await drafts.waitFor({ state: 'detached' })
-    await editor.fill('An idea for later')
-    await drafts.waitFor()
+    await page.getByRole('button', { name: 'Server chat' }).click()
+    const pane = page.locator('[data-server-chat]')
+    const editor = pane.locator('[data-composer]')
+    await editor.fill('Check the disk')
+    await editor.press('Enter')
+    await pane.getByRole('region', { name: 'Run this on Orbit Edge?' }).waitFor()
+    assert.equal(await tabs.count(), 1, 'Nothing opens before the answer')
+    await editor.press('1')
+    await pane.getByText('Nothing needs attention').waitFor()
+    assert.equal(await tabs.count(), 2)
+    await tabs.nth(1).getByLabel('A chat types here').waitFor()
+    assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true')
+    const printed = await screens()
+    assert.doesNotMatch(printed[0], /df -h/)
+    assert.match(printed[1], /df -h[^]*\/dev\/vda1/)
 
-    await page.locator('[aria-label="New thread"]').click()
-    await page.waitForFunction(() => document.querySelector('[data-composer]')?.value === '')
-    assert.equal(await rows.count(), before + 1)
-    await drafts.click()
-    await page.waitForFunction(
-      () => document.querySelector('[data-composer]')?.value === 'An idea for later'
-    )
-    await page.keyboard.press('Enter')
-    await drafts.waitFor({ state: 'detached' })
-    assert.equal(await rows.count(), before + 1)
+    // With access, the next one does not ask and lands in the terminal picked for it.
+    await pane.getByRole('button', { name: 'Access to Orbit Edge: Ask me' }).click()
+    await page.getByRole('menuitemradio', { name: /^Can run commands/ }).click()
+    await pane.getByRole('button', { name: 'Access to Orbit Edge: Can run commands' }).waitFor()
+    await pane.getByRole('button', { name: 'Terminal for its commands' }).click()
+    await page.getByRole('menuitemradio', { name: 'Orbit Edge', exact: true }).click()
+    await tabs.nth(0).getByLabel('A chat types here').waitFor()
+    await tabs.nth(0).click()
+    await editor.fill('run ls')
+    await editor.press('Enter')
+    await pane.getByText('Nothing needs attention').nth(1).waitFor()
+    assert.match((await screens())[0], /\$ ls\r?\n[^]*README\.txt/)
+    assert.equal(await tabs.count(), 2)
+
+    await pane.getByRole('button', { name: 'Open in Threads' }).click()
+    await page.locator('main h1[title="Check the disk"]').waitFor()
+    await page.locator('main').getByRole('button', { name: 'Orbit Edge', exact: true }).first().click()
+    await pane.getByText('run ls').first().waitFor()
+  })
+})
+
+test('access to many servers is found by typing and stays at the top', async () => {
+  await withDemo(async (page) => {
+    await page.evaluate(async () => {
+      const { call } = await import('/src/lib/api.ts')
+      for (let i = 1; i <= 14; i++)
+        await call('servers', 'save', {
+          name: 'worker-' + i,
+          host: '192.0.2.' + i,
+          port: 22,
+          username: 'deploy',
+          auth: 'agent',
+          jumpId: null,
+          folder: i % 2 ? 'Europe' : 'America',
+          tags: [],
+          environment: 'dev'
+        })
+    })
+    await page.locator('[aria-label="New thread"]').first().click()
+    await page.getByText('Servers and databases', { exact: true }).click()
+    const rows = page.locator('[data-resource]')
+    await page.getByRole('button', { name: 'Show all 15' }).waitFor()
+    await page.getByLabel('Find a server or database').fill('europe worker-13')
+    await page.waitForFunction(() => document.querySelectorAll('[data-resource]').length === 1)
+    await page.getByLabel('Access to worker-13').click()
+    await page.getByRole('option', { name: 'Can read' }).click()
+    await page.getByRole('heading', { name: 'In use' }).waitFor()
+    await page.getByLabel('Find a server or database').fill('')
+    await page.getByRole('button', { name: 'Show all 14' }).waitFor()
+    assert.match(await rows.first().innerText(), /worker-13[^]*left[^]*Can read/)
   })
 })

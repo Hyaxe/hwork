@@ -40,8 +40,40 @@ async function delegateSamples(o) {
   }
   return samples.length
 }
+/** A chat beside a server types through the real tools too, with the approvals they ask for. */
+async function terminalSample(o, topic, signal) {
+  const call = async (name, args) => {
+    const response = await fetch(o.endpoint.url, {
+      method: 'POST',
+      signal,
+      headers: { ...o.endpoint.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: randomUUID(),
+        method: 'tools/call',
+        params: { name, arguments: { resource: o.server, ...args } }
+      })
+    })
+    return (await response.json()).result
+  }
+  const typed = /^(?:run|type|execute)\s+`?([^`]+)`?$/i.exec(topic)?.[1]
+  const command =
+    typed ??
+    (/disk|space/i.test(topic)
+      ? 'df -h'
+      : /log|error|warn/i.test(topic)
+        ? 'tail -n 10 /var/log/api.log'
+        : /process|memory|cpu/i.test(topic)
+          ? 'top'
+          : 'uptime')
+  const read = /\b(?:read|screen|see)\b/i.test(topic) && !typed
+  const name = read ? 'terminal_read' : 'terminal_run'
+  const args = read ? {} : { command, wait: 3 }
+  return { name, input: { resource: o.server, ...args }, result: () => call(name, args) }
+}
 function start(o, sink) {
   const session = o.resume || (o.index === 2 ? 'ses_' : '') + randomUUID()
+  const halt = new AbortController()
   let timer,
     stop = false,
     answer,
@@ -73,6 +105,24 @@ function start(o, sink) {
       item(kind, { text }, 'done', id)
     }
     const topic = prompt.split('\n').at(-1).slice(0, 90)
+    if (o.server && o.endpoint) {
+      const { name, input, result } = await terminalSample(o, topic, halt.signal)
+      const fields = { server: 'hwork', name, input }
+      item('tool', { ...fields, output: '' }, 'running', 'typed')
+      const { isError, content } = await result()
+      if (stop) return
+      const output = content[0].text
+      item('tool', { ...fields, output }, isError ? 'failed' : 'done', 'typed')
+      await stream(
+        'text',
+        isError
+          ? 'I did not run it. You can type it yourself:\n\n```sh\n' + (input.command ?? '') + '\n```'
+          : /still running/.test(output)
+            ? 'It is still running in the terminal. Press Ctrl+C there to stop it.'
+            : 'That is what the server reports. Nothing needs attention.'
+      )
+      return stop || sink({ event: 'complete' })
+    }
     const plan = (status) =>
       item(
         'plan',
@@ -160,8 +210,14 @@ function start(o, sink) {
         id: 'allow',
         kind: 'approval',
         title: 'Run the test suite?',
-        detail: 'Run the project test script in this workspace.',
-        command,
+        detail: /long/i.test(topic)
+          ? JSON.stringify({
+              command: 'cat > notes.txt <<EOF\n' + 'A line of the file.\n'.repeat(80) + 'EOF',
+              description: 'Write the notes file',
+              timeout: 60000
+            })
+          : 'Run the project test script in this workspace.',
+        command: /long/i.test(topic) ? undefined : command,
         options: [
           { id: 'once', label: 'Allow once', tone: 'primary' },
           { id: 'deny', label: 'Deny', tone: 'danger' }
@@ -228,11 +284,13 @@ function start(o, sink) {
               : /retry|backoff/i.test(topic)
                 ? '**The retry policy now preserves the last error.** The first retry waits 250 ms, then 500 ms, then one second. I added tests for temporary and permanent failures.'
                 : 'All 12 checks passed.')
-    const extra = data
-      ? '\n\n```sql\n' + sql + '\n```'
-      : /retry|backoff|table/i.test(topic)
-        ? '\n\n| Attempt | Wait |\n| --- | ---: |\n| 1 | 250 ms |\n| 2 | 500 ms |\n| 3 | 1 s |\n\n```ts\nawait deliver(send, wait)\n```'
-        : ''
+    const extra = /screenshot|image|picture/i.test(topic)
+      ? '\n\n![Retry timeline](docs/retry timeline.svg)\n\nA file that is gone:\n\n![Old capture](docs/missing.png)'
+      : data
+        ? '\n\n```sql\n' + sql + '\n```'
+        : /retry|backoff|table/i.test(topic)
+          ? '\n\n| Attempt | Wait |\n| --- | ---: |\n| 1 | 250 ms |\n| 2 | 500 ms |\n| 3 | 1 s |\n\n```ts\nawait deliver(send, wait)\n```'
+          : ''
     await stream(
       'text',
       summary + extra + choice + (/chart|graph|plot|traffic|Synthetic test/i.test(topic) ? chart : '')
@@ -250,6 +308,7 @@ function start(o, sink) {
   }
   function close() {
     stop = true
+    halt.abort()
     clearTimeout(timer)
     wake?.()
     answer?.()

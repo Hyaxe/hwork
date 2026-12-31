@@ -260,6 +260,9 @@ type Saved = {
   filesOpen?: boolean
   statsOpen?: boolean
   filesWidth?: number
+  chatOpen?: boolean
+  chatWidth?: number
+  chats?: Record<string, string>
   paths?: Record<string, string>
   collapsed?: string[]
   hiddenFiles?: boolean
@@ -284,6 +287,10 @@ class Servers {
   filesOpen = $state(true)
   statsOpen = $state(true)
   filesWidth = $state(340)
+  chatOpen = $state(false)
+  chatWidth = $state(400)
+  /** The thread left open beside each server. */
+  chats = $state<Record<string, string>>({})
   collapsed = $state<string[]>([])
   hiddenFiles = $state(false)
   follow = $state(false)
@@ -305,6 +312,18 @@ class Servers {
       this.tab?.kind === 'file' ? this.tab.server : this.tab ? (this.shell?.server ?? '') : this.picked
     )
   )
+  /** What each terminal tab is called: its server, numbered from the second one on. */
+  titles = $derived.by(() => {
+    const seen: Record<string, number> = {}
+    const names: Record<string, string> = {}
+    for (const tab of this.tabs) {
+      if (tab.kind !== 'terminal') continue
+      const id = this.shells.get(tab.focus)?.server ?? ''
+      seen[id] = (seen[id] ?? 0) + 1
+      names[tab.id] = (this.find(id)?.name ?? 'Terminal') + (seen[id] > 1 ? ' ' + seen[id] : '')
+    }
+    return names
+  })
   folders = $derived(
     [...new Set(this.visible.map((s) => s.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   )
@@ -315,9 +334,41 @@ class Servers {
   #dialing = new Map<string, Promise<unknown>>()
   #refreshing: Promise<void> | undefined
   #again = false
+  #restored = false
 
   find(id: string) {
     return this.list.find((server) => server.id === id)
+  }
+  /** Names one terminal the way its tab does, with its place when the tab is split. */
+  title(key: string) {
+    for (const tab of this.tabs) {
+      if (tab.kind !== 'terminal') continue
+      const keys = leaves(tab.layout)
+      const at = keys.indexOf(key)
+      if (at >= 0) return this.titles[tab.id] + (keys.length > 1 ? ', pane ' + (at + 1) : '')
+    }
+    return 'Terminal'
+  }
+  /** Whether a chat types in this terminal. */
+  driven(shell?: Shell) {
+    return (
+      !!shell?.terminal &&
+      !!this.find(shell.server)?.terminals.some((t) => t.id === shell.terminal && t.chat)
+    )
+  }
+  toggleChat() {
+    this.chatOpen = !this.chatOpen
+    this.remember()
+  }
+  /** Shows a server with one of its chats beside the terminal. */
+  async converse(id: string, thread: string) {
+    await this.start()
+    if (!this.find(id)) return void app.toast('That server is no longer saved.', 'error')
+    this.chats[id] = thread
+    this.chatOpen = true
+    app.go('servers')
+    this.pick(id)
+    this.remember()
   }
   connecting(id: string) {
     for (const shell of this.shells.values())
@@ -356,6 +407,7 @@ class Servers {
     const saved = this.#recall()
     await this.refresh()
     this.#restore(saved)
+    this.#restored = true
   }
 
   #recall(): Saved {
@@ -368,6 +420,9 @@ class Servers {
     this.filesOpen = saved.filesOpen ?? true
     this.statsOpen = saved.statsOpen ?? true
     this.filesWidth = saved.filesWidth ?? 340
+    this.chatOpen = saved.chatOpen ?? false
+    this.chatWidth = saved.chatWidth ?? 400
+    this.chats = saved.chats ?? {}
     this.collapsed = saved.collapsed ?? []
     this.hiddenFiles = saved.hiddenFiles ?? false
     this.follow = saved.follow ?? false
@@ -388,6 +443,9 @@ class Servers {
       filesOpen: this.filesOpen,
       statsOpen: this.statsOpen,
       filesWidth: this.filesWidth,
+      chatOpen: this.chatOpen,
+      chatWidth: this.chatWidth,
+      chats: this.chats,
       paths: this.#paths,
       collapsed: this.collapsed,
       hiddenFiles: this.hiddenFiles,
@@ -486,8 +544,38 @@ class Servers {
       else if (shell.phase === 'live' && !server.terminals.some((t) => t.id === shell.terminal))
         this.#ended(shell, !server.connected)
     }
+    this.#adopt()
     this.tabs = this.tabs.filter((tab) => tab.kind === 'terminal' || this.find(tab.server))
     if (this.active && !this.tab) this.active = this.tabs.at(-1)?.id ?? ''
+  }
+  /** Gives a tab to every terminal a chat opened, so its commands are always in sight. */
+  #adopt() {
+    if (!this.#restored) return
+    const known = new Set(Array.from(this.shells.values(), (shell) => shell.terminal))
+    for (const server of this.list)
+      for (const { id, chat } of server.terminals) {
+        if (!chat || known.has(id)) continue
+        const shell = new Shell(server.id)
+        shell.terminal = id
+        this.shells.set(shell.key, shell)
+        const tab: Tab = {
+          id: uid(),
+          kind: 'terminal',
+          layout: { shell: shell.key },
+          focus: shell.key
+        }
+        // It comes forward beside its chat, unless the person is typing in another terminal.
+        const show =
+          this.chatOpen &&
+          this.current?.id === server.id &&
+          this.chats[server.id] === chat &&
+          !document.activeElement?.closest('.xterm')
+        const after = this.tabs.findIndex((t) => t.id === this.active)
+        this.tabs.splice(after < 0 ? this.tabs.length : after + 1, 0, tab)
+        if (show) this.active = tab.id
+        void this.#attach(shell, true)
+        this.remember()
+      }
   }
   #ended(shell: Shell, lost: boolean) {
     shell.phase = 'ended'
@@ -537,7 +625,7 @@ class Servers {
       }
       await this.refresh()
       const taken = new Set(Array.from(this.shells.values(), (shell) => shell.terminal))
-      const free = this.find(id)?.terminals.find((terminal) => !taken.has(terminal.id))
+      const free = this.find(id)?.terminals.find((t) => !t.chat && !taken.has(t.id))
       if (free) return free.id
     }
     return (await call('servers', 'terminal', { id })).id

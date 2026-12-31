@@ -1,4 +1,5 @@
-﻿const { wire } = require('./wire.cjs')
+﻿const { embeds } = require('../agent/orchestration.cjs')
+const { wire } = require('./wire.cjs')
 const { reason } = require('./errors.cjs')
 const { randomUUID } = require('node:crypto')
 const { items, clip, questions, answers, file } = require('./items.cjs')
@@ -19,6 +20,7 @@ function start(o, sink) {
     '--permission-mode',
     mode
   ]
+  args.push('--append-system-prompt', embeds)
   if (o.resume) args.push('--resume', o.resume)
   if (o.model) args.push('--model', o.model)
   if (o.effort) args.push('--effort', o.effort)
@@ -75,7 +77,8 @@ function start(o, sink) {
       {
         title: 'Allow ' + name + '?',
         command: input.command,
-        detail: clip(input),
+        // The command has its own field. Repeated here it could push other parameters past the limit.
+        detail: clip({ ...input, command: undefined }),
         files: map.get(r.tool_use_id)?.files
       },
       (p) => (p.option === 'once' ? allow(input) : deny())

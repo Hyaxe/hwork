@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
   import More from '@lucide/svelte/icons/ellipsis'
   import Right from '@lucide/svelte/icons/panel-right'
-  import Down from '@lucide/svelte/icons/arrow-down'
   import Diff from '@lucide/svelte/icons/file-diff'
   import Terminal from '@lucide/svelte/icons/terminal'
   import Pin from '@lucide/svelte/icons/pin'
@@ -14,43 +12,26 @@
   import { preferences } from '$lib/settings/preferences.svelte'
   import { app } from '$lib/app/app.svelte'
 
-  import { fade, pop } from '$lib/ui/motion'
+  import { fade } from '$lib/ui/motion'
   import Sky from '$lib/app/Sky.svelte'
   import ProjectMark from '$lib/app/ProjectMark.svelte'
-  import TurnView from './TurnView.svelte'
   import Composer from './Composer.svelte'
   import SidePanel from './SidePanel.svelte'
-  import Subagents from './Subagents.svelte'
+  import Conversation from './Conversation.svelte'
+  import { servers } from '$lib/servers/state.svelte'
+  import Server from '@lucide/svelte/icons/server'
 
-  let scroller = $state<HTMLElement>()
-  let stuck = $state(true)
-  let dock = $state(0)
+  /** Height of the whole view. What grows inside the composer is measured against it. */
+  let pane = $state(0)
   let git = $state<{ branch: string; added: number; removed: number; count: number }>()
 
   const thread = $derived(app.thread)
   const turns = $derived(thread?.history.filter((t) => !t.task) ?? [])
-  const empty = $derived(!!thread && !turns.length)
-  const pulse = $derived(
-    turns.length +
-      ':' +
-      (turns.at(-1)?.items.length ?? 0) +
-      ':' +
-      JSON.stringify(turns.at(-1)?.items.at(-1) ?? '').length
+  /** The server this thread was opened beside. */
+  const beside = $derived(
+    app.resources.find((r) => r.kind === 'servers' && r.id === app.current?.server)
   )
-
-  $effect(() => {
-    void [pulse, dock]
-    if (stuck && scroller) scroller.scrollTop = scroller.scrollHeight
-  })
-  $effect(() => {
-    void app.selected
-    stuck = true
-  })
-  $effect(() => {
-    if (!app.latest) return
-    stuck = true
-    untrack(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
-  })
+  const empty = $derived(!!thread && !turns.length)
   $effect(() => {
     const folder = thread?.folder
     void [app.running?.id, app.panelTab]
@@ -80,15 +61,9 @@
       stale = true
     }
   })
-  async function older() {
-    const height = scroller!.scrollHeight
-    await app.reload({ anchor: thread!.history[0].id, direction: 'older' })
-    await tick()
-    scroller!.scrollTop += scroller!.scrollHeight - height
-  }
 </script>
 
-<section class="relative flex min-w-0 grow flex-col">
+<section bind:clientHeight={pane} style:--pane="{pane}px" class="relative flex min-w-0 grow flex-col">
   <header class="relative flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
     {#if thread}
       {#if thread.folder}
@@ -102,6 +77,15 @@
           ><ProjectMark folder={thread.folder} /><span class="max-w-40 truncate"
             >{app.projectName(thread.folder)}</span
           ></button
+        >
+      {:else if beside}
+        <Tip text="Open it beside the terminal"
+          >{#snippet children({ props })}<button
+              {...props}
+              class="-ml-1.5 flex h-7 shrink-0 items-center gap-2 rounded-md px-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+              onclick={() => void servers.converse(beside.id, thread.id)}
+              ><Server class="size-4" /><span class="max-w-40 truncate">{beside.name}</span></button
+            >{/snippet}</Tip
         >
       {:else}
         <ProjectMark folder="" />
@@ -177,9 +161,7 @@
               }}><Refresh />Start a fresh session</DropdownMenu.Item
             >
             {#if !app.owner}<DropdownMenu.Separator />
-              <DropdownMenu.Item
-                disabled={!!app.running}
-                onSelect={() => app.archive(app.current!)}
+              <DropdownMenu.Item disabled={!!app.running} onSelect={() => app.archive(app.current!)}
                 ><Archive />Archive<Kbd keys={preferences.keys('archive')} /></DropdownMenu.Item
               >{/if}
           </DropdownMenu.Content>
@@ -215,53 +197,15 @@
         <h2
           class="mb-6 text-center text-[28px] leading-tight font-semibold tracking-[-0.022em] text-balance"
         >
-          {#if thread.folder}What are we doing in {app.projectName(thread.folder)}?{:else}What are we working
-            on?{/if}
+          {#if thread.folder}What are we doing in {app.projectName(thread.folder)}?{:else if beside}What
+            are we doing on
+            {beside.name}?{:else}What are we working on?{/if}
         </h2>
         {#key thread.id}<Composer branch={git?.branch} />{/key}
       </div>
     </div>
   {:else}
-    <div
-      bind:this={scroller}
-      class="min-h-0 grow overflow-y-auto [scrollbar-gutter:stable_both-edges]"
-      onscroll={(e) => {
-        const el = e.currentTarget
-        stuck = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-      }}
-    >
-      {#key thread.id}
-        <div class="arrive mx-auto w-full max-w-(--chat-width) px-6 pt-6 pb-8">
-          {#if thread.older}<div class="mb-6 text-center">
-              <Button variant="ghost" size="sm" onclick={older}>Load earlier messages</Button>
-            </div>{/if}
-          {#each turns as turn, i (turn.id)}<TurnView {turn} last={i === turns.length - 1} />{/each}
-        </div>
-      {/key}
-    </div>
-    <div bind:clientHeight={dock} class="relative shrink-0 px-6">
-      <div
-        class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-linear-to-t from-background to-transparent"
-      ></div>
-      {#if !stuck}
-        <div transition:pop class="absolute -top-11 left-1/2 z-10 -translate-x-1/2">
-          <Button
-            variant="secondary"
-            size="icon"
-            class="surface-float rounded-full"
-            aria-label="Jump to latest"
-            onclick={() => {
-              stuck = true
-              scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
-            }}><Down /></Button
-          >
-        </div>
-      {/if}
-      <div class="mx-auto w-full max-w-(--chat-width)">
-        <Subagents />
-        {#key thread.id}<Composer branch={git?.branch} />{/key}
-      </div>
-    </div>
+    <Conversation branch={git?.branch} />
   {/if}
 </section>
 {#if app.panelTab && thread}<SidePanel />{/if}

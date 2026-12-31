@@ -35,7 +35,7 @@ function staticUI(root = path.resolve(__dirname, '../build')) {
         hashes +
         "; connect-src 'self' ws://" +
         req.headers.host +
-        "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'"
+        "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' blob: http: https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'"
     )
     res.setHeader('Content-Type', type)
     fs.createReadStream(file)
@@ -105,6 +105,8 @@ async function startServer({ root, port = 0, dev = false, staticRoot, ...options
               })
               .end()
           if (!signed(req)) return res.writeHead(403).end('Launch hwork to sign in.')
+          if (req.url.startsWith('/media?'))
+            return runtime ? await runtime.media(req, res) : res.writeHead(503).end()
           serve(req, res)
         } catch {
           if (!res.headersSent) res.writeHead(400)

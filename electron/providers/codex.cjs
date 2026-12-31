@@ -1,4 +1,5 @@
-﻿const { wire } = require('./wire.cjs')
+﻿const { embeds } = require('../agent/orchestration.cjs')
+const { wire } = require('./wire.cjs')
 const { reason } = require('./errors.cjs')
 const { items, clip, file, questions, answers } = require('./items.cjs')
 const textInput = (text) => ({ type: 'text', text, text_elements: [] })
@@ -31,9 +32,11 @@ function start(o, sink) {
       approvalPolicy,
       model: o.model || undefined,
       ...(o.resume ? { threadId: o.resume, excludeTurns: true } : { ephemeral: !!o.task }),
-      ...(o.access === 'plan'
-        ? { developerInstructions: 'Inspect and plan only. Do not modify files or run mutating tools.' }
-        : {}),
+      developerInstructions:
+        embeds +
+        (o.access === 'plan'
+          ? '\nInspect and plan only. Do not modify files or run mutating tools.'
+          : ''),
       ...(o.endpoint
         ? {
             config: {
@@ -83,6 +86,15 @@ function start(o, sink) {
       put('subagent', {
         title: x.tool || x.kind,
         text: clip(x.prompt || x.agentsStates || x.agentPath)
+      })
+    else if (type === 'imageGeneration' && done && x.savedPath)
+      put('text', { text: '![Generated image](<' + x.savedPath + '>)' })
+    else if (type === 'imageView' && done)
+      put('tool', {
+        server: '',
+        name: 'view_image',
+        input: JSON.stringify({ path: x.path }),
+        output: ''
       })
     else if (type === 'contextCompaction' && done) view.notice('Context compacted.')
   }

@@ -111,6 +111,8 @@ export type ThreadRow = {
   preview?: string
   /** Thread this subagent works for. It has no row of its own in the list. */
   owner?: string | null
+  /** Server this thread was opened beside. */
+  server?: string | null
   branch?: string | null
   model?: string | null
 }
@@ -160,4 +162,10 @@ export type Grant = {
   level: 'read' | 'write'
   expires: number
 }
-export type Resource = ResourceRef & { environment: string; detail: string; connected?: boolean }
+export type Resource = ResourceRef & {
+  environment: string
+  detail: string
+  connected?: boolean
+  /** Folder and tags, which a search looks into. */
+  labels?: string
+}

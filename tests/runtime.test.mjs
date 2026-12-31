@@ -215,3 +215,33 @@ test('only connection forms may carry a password', async (t) => {
   await assert.rejects(runtime.call('servers', 'save', { credential: 'synthetic' }), /Invalid password/)
   await assert.rejects(runtime.call('servers', 'save', { password: 'synthetic' }), /as the credential/)
 })
+
+test('media needs the session cookie, stays on this origin and answers ranges', async (t) => {
+  const { root, start } = setup(t)
+  const server = await start()
+  const file = join(root, 'clip.mp4')
+  writeFileSync(file, '0123456789')
+  writeFileSync(join(root, 'notes.txt'), 'synthetic')
+  const cookie = await login(server)
+  const url = (path) => server.origin + '/media?' + new URLSearchParams({ thread: '', path })
+  const load = (path, headers = {}) => fetch(url(path), { headers: { cookie, ...headers } })
+  const whole = await load(file)
+  assert.equal(whole.headers.get('content-type'), 'video/mp4')
+  assert.match(whole.headers.get('content-security-policy'), /sandbox/)
+  assert.equal(await whole.text(), '0123456789')
+  const part = await load(file, { range: 'bytes=2-4' })
+  assert.equal(part.status, 206)
+  assert.equal(part.headers.get('content-range'), 'bytes 2-4/10')
+  assert.equal(await part.text(), '234')
+  assert.equal(await (await load(file, { range: 'bytes=-3' })).text(), '789')
+  assert.equal((await load(file, { range: 'bytes=20-' })).status, 416)
+  assert.equal((await load(join(root, 'notes.txt'))).status, 404)
+  assert.equal((await fetch(url(file))).status, 403)
+  // Another port of this computer counts as the same site, so its cookie alone proves nothing.
+  const [foreign] = await once(
+    get(url(file), { headers: { cookie, 'sec-fetch-site': 'same-site' } }),
+    'response'
+  )
+  foreign.resume()
+  assert.equal(foreign.statusCode, 403)
+})

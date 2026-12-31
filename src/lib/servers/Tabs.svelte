@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Bot from '@lucide/svelte/icons/bot'
   import CopyX from '@lucide/svelte/icons/copy-x'
   import FileText from '@lucide/svelte/icons/file-text'
   import Plus from '@lucide/svelte/icons/plus'
@@ -12,9 +13,8 @@
   import type { Tab } from './types'
 
   let dragged = $state('')
-  const views = $derived.by(() => {
-    const seen: Record<string, number> = {}
-    return servers.tabs.map((tab) => {
+  const views = $derived.by(() =>
+    servers.tabs.map((tab) => {
       if (tab.kind === 'file') {
         const server = servers.find(tab.server)
         return {
@@ -25,17 +25,16 @@
             server?.environment === 'production' ? ('production' as const) : ('none' as const),
           state: 'file',
           panes: 1,
-          dirty: servers.document(tab).dirty
+          dirty: servers.document(tab).dirty,
+          driven: false
         }
       }
       const shells = leaves(tab.layout).flatMap((key) => servers.shells.get(key) ?? [])
       const server = servers.find(servers.shells.get(tab.focus)?.server ?? '')
-      const id = server?.id ?? ''
-      seen[id] = (seen[id] ?? 0) + 1
       const environments = shells.map((shell) => servers.find(shell.server)?.environment)
       return {
         tab,
-        name: (server?.name ?? 'Terminal') + (seen[id] > 1 ? ' ' + seen[id] : ''),
+        name: servers.titles[tab.id] ?? 'Terminal',
         hint: server ? formatAddress(server) : '',
         environment: environments.includes('production') ? ('production' as const) : ('none' as const),
         state: shells.some((s) => s.phase === 'connecting')
@@ -46,10 +45,11 @@
               ? 'failed'
               : 'ended',
         panes: shells.length,
-        dirty: false
+        dirty: false,
+        driven: shells.some((shell) => servers.driven(shell))
       }
     })
-  })
+  )
   function reveal(node: HTMLElement) {
     $effect(() => {
       if (node.dataset.tab === servers.active)
@@ -79,7 +79,7 @@
     tabindex="-1"
     onwheel={(event) => (event.currentTarget.scrollLeft += event.deltaY)}
   >
-    {#each views as { tab, name, hint, environment, state, panes, dirty } (tab.id)}
+    {#each views as { tab, name, hint, environment, state, panes, dirty, driven } (tab.id)}
       {@const active = tab.id === servers.active}
       <div class="shrink-0" animate:flip transition:slide={{ axis: 'x' }}>
         <ContextMenu.Root>
@@ -127,6 +127,12 @@
                     transition:fade
                     class="text-faint tabular"
                     title="{panes} terminals">×{panes}</span
+                  >{/if}
+                {#if driven}<span
+                    transition:fade
+                    title="A chat types here"
+                    class="text-muted-foreground"
+                    ><Bot class="size-3.5" aria-label="A chat types here" /></span
                   >{/if}
                 <EnvTag {environment} />
                 {#if state === 'ended'}<span in:fade class="font-normal text-faint">ended</span>

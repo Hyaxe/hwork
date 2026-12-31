@@ -63,6 +63,16 @@ const changes = [
   ]
 ]
 const files = changes.map(([name, diff]) => file(name, diff))
+const timeline = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 260" width="720" height="260" font-family="sans-serif" font-size="14">
+<rect width="720" height="260" fill="#12151c"/>
+<text x="32" y="42" fill="#e8eaf0" font-size="18">Retry timeline</text>
+<path d="M32 190H688" stroke="#3a4150" stroke-width="2"/>
+<g fill="#e5766f"><circle cx="70" cy="190" r="9"/><circle cx="180" cy="190" r="9"/><circle cx="370" cy="190" r="9"/></g>
+<circle cx="650" cy="190" r="9" fill="#57c98b"/>
+<g fill="none" stroke="#6ea8fe" stroke-width="2"><path d="M70 176Q125 120 180 176"/><path d="M180 176Q275 90 370 176"/><path d="M370 176Q510 60 650 176"/></g>
+<g fill="#9aa3b5" text-anchor="middle"><text x="125" y="134">250 ms</text><text x="275" y="118">500 ms</text><text x="510" y="102">1 s</text><text x="70" y="226">Failed</text><text x="650" y="226">Delivered</text></g>
+</svg>
+`
 function project(folder, name) {
   if (fs.existsSync(path.join(folder, '.git'))) return
   fs.mkdirSync(path.join(folder, 'src'), { recursive: true })
@@ -89,8 +99,10 @@ function project(folder, name) {
       fs.writeFileSync(path.join(folder, name), lines.join('\n') + '\n')
     }
   }
+  fs.mkdirSync(path.join(folder, 'docs'), { recursive: true })
+  fs.writeFileSync(path.join(folder, 'docs/retry timeline.svg'), timeline)
   write('+')
-  git('add', 'README.md', 'src/retry.ts', 'src/retry.test.ts')
+  git('add', 'docs', 'README.md', 'src/retry.ts', 'src/retry.test.ts')
   write('-')
   fs.writeFileSync(path.join(folder, 'src/index.ts'), "export { deliver } from './retry'\n")
 }

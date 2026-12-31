@@ -1,22 +1,19 @@
 import { tick } from 'svelte'
 import { call, listen, connection } from '$lib/api'
 import { preferences } from '$lib/settings/preferences.svelte'
+import { Chat } from '$lib/chat/chat.svelte'
 import { basename, providerNames } from './format'
 import type {
   Area,
-  Grant,
-  Item,
   Account,
   Limit,
   LimitStatus,
   Project,
   Provider,
-  Request,
   Resource,
   Settings,
   Thread,
-  ThreadRow,
-  Turn
+  ThreadRow
 } from './types'
 
 export type Interaction = {
@@ -61,7 +58,7 @@ function remembered(): Partial<Remembered> {
 }
 
 /** One store for the shell and threads. Servers and Databases keep their own next to their screens. */
-class App {
+class App extends Chat {
   ready = $state(false)
   failure = $state('')
   area = $state<Area>('threads')
@@ -82,11 +79,7 @@ class App {
   accounts = $state.raw<Record<number, Account>>({})
   usage = $state<{ provider: number; tokens: number }[]>([])
   providers = $state<Provider[]>([])
-  selected = $state('')
-  thread = $state<Thread | null>(null)
-  loadingThread = $state(false)
   resources = $state<Resource[]>([])
-  grants = $state<Grant[]>([])
   interactions = $state<Interaction[]>([])
   toasts = $state<Toast[]>([])
   now = $state(Date.now())
@@ -94,25 +87,25 @@ class App {
   picker = $state<'' | 'model' | 'effort' | 'access'>('')
   /** The thread whose title is being edited in the sidebar. */
   renaming = $state('')
-  /** Set to scroll the open thread to its end. */
-  latest = $state(0)
   /** The project whose settings are open. */
   editingProject = $state('')
-  /** Text another screen wants in the composer. */
-  insertion = $state<{ text: string; at: number } | null>(null)
+  /** The chat beside a server, while it is on screen. */
+  side = $state.raw<Chat | null>(null)
 
-  current = $derived(this.rows.find((row) => row.id === this.selected))
-  provider = $derived(this.providers.find((p) => p.index === this.thread?.settings?.provider))
-  running = $derived(this.thread?.history.findLast((turn) => !turn.task && !turn.finished))
   /** Thread the selected subagent works for. */
   owner = $derived(this.rows.find((row) => row.id === this.current?.owner))
   workingCount = $derived(this.rows.filter((r) => r.status === 'working').length)
   waitingCount = $derived(this.rows.filter((r) => r.status === 'waiting').length)
 
   #listTimer: ReturnType<typeof setTimeout> | undefined
-  #threadTimer: ReturnType<typeof setTimeout> | undefined
   #toast = 0
-  #loadTicket = 0
+
+  home() {
+    return this
+  }
+  get active() {
+    return this.area === 'threads'
+  }
 
   async start() {
     const saved = remembered()
@@ -220,7 +213,8 @@ class App {
         name: s.name,
         environment: s.environment ?? 'none',
         detail: s.username + '@' + s.host,
-        connected: s.connected
+        connected: s.connected,
+        labels: [s.folder, ...(s.tags ?? [])].join(' ')
       })),
       ...databases.map((d: any) => ({
         kind: 'databases' as const,
@@ -228,7 +222,8 @@ class App {
         name: d.name,
         environment: d.environment ?? 'none',
         detail: d.engine,
-        connected: d.unlocked
+        connected: d.unlocked,
+        labels: d.folder ?? ''
       }))
     ]
   }
@@ -274,12 +269,6 @@ class App {
     }
   }
 
-  async loadGrants() {
-    const thread = this.selected
-    const grants = await call('grants', 'list', { thread }).catch(() => [])
-    if (thread === this.selected) this.grants = grants
-  }
-
   async open(id: string, focus = true) {
     this.area = 'threads'
     this.settingsPage = null
@@ -292,66 +281,34 @@ class App {
     this.remember()
     if (focus) {
       await tick()
-      document.querySelector<HTMLElement>('[data-composer]')?.focus()
-    }
-  }
-
-  async reload(options: { anchor?: string; direction?: 'older' | 'newer' } = {}) {
-    const id = this.selected
-    if (!id) return
-    const ticket = ++this.#loadTicket
-    this.loadingThread = !this.thread
-    try {
-      const next: Thread = await call('workspace', 'load', { id, ...options })
-      if (ticket !== this.#loadTicket || id !== this.selected) return
-      for (const turn of next.history) turn.items ??= []
-      next.queue ??= []
-      next.requests ??= []
-      next.settings ??= { provider: next.provider, model: '', effort: '', access: 'ask' }
-      if (options.direction === 'older' && this.thread)
-        next.history = [...next.history, ...this.thread.history]
-      this.thread = next
-      const row = this.rows.find((r) => r.id === id)
-      if (row) row.unread = 0
-    } catch (error) {
-      this.error(error)
-    } finally {
-      if (ticket === this.#loadTicket) this.loadingThread = false
+      this.focus()
     }
   }
 
   receive(frame: any) {
     switch (frame.event) {
       case 'item':
-        return this.#item(frame.thread, frame.turn, frame.item)
       case 'delta':
-        return this.#delta(frame.thread, frame.turn, frame.item, frame.text)
+      case 'grants':
+        return this.update(frame)
       case 'turn':
-        return this.#turn(frame.thread, frame.turn)
+        this.#row(frame.thread, frame.turn.finished ? 'idle' : 'working')
+        this.queueList()
+        return this.update(frame)
       case 'request':
         this.#row(frame.request.thread, 'waiting')
-        if (
-          this.thread?.id === frame.request.thread &&
-          !this.thread!.requests.some((r) => r.id === frame.request.id)
-        )
-          this.thread!.requests.push(frame.request)
-        return
+        return this.update(frame)
       case 'request-closed':
-        if (this.thread?.id === frame.thread)
-          this.thread!.requests = this.thread!.requests.filter((r) => r.id !== frame.id)
-        return this.#queueList()
       case 'thread':
-        if (frame.id === this.selected) this.#queueThread()
-        return this.#queueList()
+        this.queueList()
+        return this.update(frame)
       case 'threads':
-        return this.#queueList()
+        return this.queueList()
       case 'projects':
         return void this.loadProjects()
       case 'servers':
       case 'databases':
         return void this.loadResources()
-      case 'grants':
-        return void this.loadGrants()
       case 'interaction':
         if (!this.interactions.some((i) => i.id === frame.request.id))
           this.interactions.push(frame.request)
@@ -366,11 +323,10 @@ class App {
           this.failure = ''
           return void this.start()
         }
-        void this.loadGrants()
+        this.update(frame)
         void this.loadProjects()
         void this.loadResources()
         void this.refresh().catch(() => {})
-        void this.reload()
         void call('ui', 'pending').then(
           (pending) => (this.interactions = pending),
           () => {}
@@ -378,41 +334,13 @@ class App {
     }
   }
 
-  #find(thread: string, turn: string) {
-    return this.thread?.id === thread ? this.thread.history.find((t) => t.id === turn) : undefined
-  }
-  #item(thread: string, id: string, item: Item) {
-    const turn = this.#find(thread, id)
-    if (!turn) return this.thread?.id === thread ? this.#queueThread() : undefined
-    const index = turn.items.findIndex((i) => i.id === item.id)
-    if (index < 0) turn.items.push(item)
-    else turn.items[index] = item
-  }
-  #delta(thread: string, id: string, item: string, text: string) {
-    const target = this.#find(thread, id)?.items.find((i) => i.id === item)
-    if (!target) return
-    if (target.kind === 'command') target.output = (target.output ?? '') + text
-    else if ('text' in target) target.text = (target.text ?? '') + text
-  }
-  #turn(thread: string, value: Turn) {
-    this.#row(thread, value.finished ? 'idle' : 'working')
-    this.#queueList()
-    if (this.thread?.id !== thread) return
-    const turn = this.#find(thread, value.id)
-    if (turn) Object.assign(turn, { ...value, items: value.items ?? turn.items })
-    else this.thread!.history.push({ ...value, items: value.items ?? [] })
-  }
   #row(id: string, status: ThreadRow['status']) {
     const row = this.rows.find((r) => r.id === id)
     if (row) row.status = status
   }
-  #queueList() {
+  queueList() {
     clearTimeout(this.#listTimer)
     this.#listTimer = setTimeout(() => void this.refresh().catch(() => {}), 120)
-  }
-  #queueThread() {
-    clearTimeout(this.#threadTimer)
-    this.#threadTimer = setTimeout(() => void this.reload(), 80)
   }
   #notify(frame: { title: string; body?: string; thread?: string }) {
     if (
@@ -431,7 +359,7 @@ class App {
 
   async create(folder = this.current?.folder ?? '') {
     const { current } = this
-    if (current?.stage === 'blank' && !current.archived && current.folder === folder)
+    if (current?.stage === 'blank' && !current.server && !current.archived && current.folder === folder)
       return this.open(current.id)
     try {
       const id = await call('workspace', 'new', {
@@ -474,51 +402,6 @@ class App {
     })
   }
 
-  async configure(patch: Partial<Settings>) {
-    if (!this.thread) return
-    Object.assign(this.thread.settings, patch)
-    await this.act('configure', { ...this.thread.settings })
-  }
-
-  async send(prompt: string, attachments: string[] = [], steer = false) {
-    const thread = this.thread
-    if (!thread) return false
-    try {
-      await call('workspace', 'send', { id: thread.id, prompt, attachments, steer })
-      return true
-    } catch (error) {
-      this.error(error)
-      return false
-    }
-  }
-
-  async respond(request: Request, option: string, answers?: Record<string, string[]>) {
-    await this.act('respond', { id: request.thread, request: request.id, option, answers })
-  }
-
-  /** Runs a thread action and reports a failure as a toast. */
-  async act(action: string, payload: Record<string, unknown> = {}, id = this.selected) {
-    try {
-      const value = await call('workspace', action, { id, ...payload })
-      this.#queueList()
-      return value
-    } catch (error) {
-      this.error(error)
-    }
-  }
-
-  async setGrant(resource: Pick<Resource, 'kind' | 'id'>, level: 'read' | 'write' | null, hours = 1) {
-    try {
-      const target = { thread: this.selected, kind: resource.kind, resource: resource.id }
-      if (level)
-        await call('grants', 'set', { ...target, level, expires: Date.now() + hours * 3600000 })
-      else await call('grants', 'revoke', target)
-      await this.loadGrants()
-    } catch (error) {
-      this.error(error)
-    }
-  }
-
   async answer(id: string, value: unknown) {
     try {
       await call('ui', 'resolve', { id, value })
@@ -528,12 +411,13 @@ class App {
     }
   }
 
-  /** Puts text from Servers, Databases or a file into the current thread's composer. */
+  /** Puts text from Servers, Databases or a file into the composer next to it, or the one in Threads. */
   async insert(text: string) {
+    if (this.side?.active) return this.side.insert(text)
     this.area = 'threads'
     this.settingsPage = null
     await tick()
-    this.insertion = { text, at: Date.now() }
+    await super.insert(text)
   }
 
   toast(text: string, tone: Toast['tone'] = 'info', action?: Toast['action']) {

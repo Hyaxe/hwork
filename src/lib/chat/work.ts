@@ -109,6 +109,27 @@ function describeTool(item: ItemOf<'tool'>) {
     }
   if (/^web/i.test(item.name))
     return { verb: running ? 'Browsing' : 'Browsed', subject: pick('url', 'query'), mono: false }
+  if (/(^|_)terminal_(run|read|input)$/.test(item.name)) {
+    const read = item.name.endsWith('read')
+    const run = item.name.endsWith('run')
+    return {
+      verb: read
+        ? (running ? 'Reading' : 'Read') + ' the terminal'
+        : run
+          ? running
+            ? 'Running'
+            : item.status === 'failed'
+              ? 'Did not run'
+              : 'Ran'
+          : running
+            ? 'Typing'
+            : 'Typed',
+      subject: run
+        ? pick('command').split('\n')[0]
+        : [pick('text'), pick('key').replace('_', ' ')].filter(Boolean).join(' '),
+      mono: true
+    }
+  }
   const name = item.name.replace(/^mcp__\w+?__/, '').replaceAll('_', ' ')
   return {
     verb: (item.server ? item.server + ' ' : '') + name,

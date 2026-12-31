@@ -51,6 +51,8 @@ Open Settings from the gear in the status bar or with `Ctrl+,`. It covers the wi
 | Tabs | Previous tab | Alt+Left |
 | Tabs | New connection, server or project | Alt+Shift+N |
 
+With the chat of a server open, the keys to write, choose the model or effort, stop and jump to the latest message act on that chat.
+
 **Tabs** act on the open area: query and table tabs in Databases, terminal and file tabs in Servers, the side panel in Threads. Alt+1 to Alt+9 open a thread or tab by its position.
 
 Some keys are fixed inside one area, such as Ctrl+Enter in the SQL editor. The Shortcuts page lists them below the ones you can change. A focused terminal keeps every key except the three area keys, because shells use Alt themselves. The SQL editor keeps its Ctrl keys. A browser keeps a few keys, such as Ctrl+N, for itself, and the second default covers that case.

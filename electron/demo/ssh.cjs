@@ -180,8 +180,14 @@ function shell(stream, tree, command, live, greeting = '') {
   const interactive = command === undefined
   let line = '',
     timer,
-    cwd = '/home/orbit'
-  const prompt = () => stream.write('orbit@edge:' + cwd + '$ ')
+    cwd = '/home/orbit',
+    token = '',
+    code = 0
+  const mark = (text) => token && stream.write('\x1b]7733;' + token + ';' + text + '\x07')
+  const prompt = () => {
+    mark(code)
+    stream.write('orbit@edge:' + cwd + '$ ')
+  }
   const stop = () => {
     clearInterval(timer)
     timer = null
@@ -197,10 +203,17 @@ function shell(stream, tree, command, live, greeting = '') {
   }
   stream.on('close', dispose).on('end', dispose).on('error', dispose)
   function run(input) {
+    // Stands in for the shell functions of electron/servers/control.cjs.
+    const hook = interactive && /^ __hwork\(\).*?7733;(\w+);/.exec(input)
+    if (hook) {
+      token = hook[1]
+      return prompt()
+    }
+    mark('start')
     const [cmd, ...args] = input.trim().split(/\s+/)
     const p = path.resolve(cwd, args.filter((a) => !a.startsWith('-')).at(-1) || '.')
-    let output = '',
-      code = 0
+    let output = ''
+    code = 0
     switch (cmd) {
       case '':
         break
@@ -285,6 +298,7 @@ function shell(stream, tree, command, live, greeting = '') {
         stop()
         line = ''
         stream.write('^C\r\n')
+        code = 130
         prompt()
       } else if (timer) continue
       else if (c === '\r' || c === '\n') {

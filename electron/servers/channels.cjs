@@ -12,7 +12,8 @@ function greet(session, first) {
   const at = line ? session.greeting.indexOf(line) : -1
   return at < 0 ? session.greeting : session.greeting.slice(0, at)
 }
-async function terminal(session, push) {
+/** `chat` is the thread that controls it. `filter` splits what arrives into text and marks. */
+async function terminal(session, push, { chat = null, filter = (data) => [{ text: data }] } = {}) {
   const stream = await request((done) =>
     session.client.shell({ term: 'xterm-256color', cols: 90, rows: 28 }, done)
   )
@@ -23,7 +24,32 @@ async function terminal(session, push) {
   const id = randomUUID()
   const opening = session.greeting === undefined
   if (opening) session.greeting = ''
-  const term = { id, stream, output: opening ? (session.banner ?? '') : '', opening, fresh: !opening }
+  const term = {
+    id,
+    stream,
+    output: opening ? (session.banner ?? '') : '',
+    opening,
+    fresh: !opening,
+    chat,
+    watchers: new Set(),
+    rows: 28,
+    cols: 90
+  }
+  /** Keeps what the screen shows and sends it on. Marks say whether a command is running. */
+  term.receive = (parts) => {
+    let text = ''
+    for (const part of parts) {
+      if (part.mark !== undefined) {
+        term.busy = part.mark === 'start'
+        if (!term.busy) term.line = 0
+      } else {
+        text += part.text
+        term.output = (term.output + part.text).slice(-256 * 1024)
+      }
+      for (const watch of term.watchers) watch(part)
+    }
+    return Promise.resolve(text && push({ event: 'term', id, data: text }))
+  }
   session.terms.set(id, term)
   stream.setEncoding('utf8')
   stream.on('data', (data) => {
@@ -31,14 +57,14 @@ async function terminal(session, push) {
       term.fresh = false
       data = greet(session, data) + data
     }
-    term.output = (term.output + data).slice(-256 * 1024)
+    const sent = term.receive(filter(data))
     // Whatever arrives before the first key press, without the prompt on the last line.
     if (term.opening) {
       const text = term.output.slice(0, 32 * 1024)
       session.greeting = text.slice(0, text.lastIndexOf('\n') + 1)
     }
     stream.pause()
-    Promise.resolve(push({ event: 'term', id, data })).then(
+    sent.then(
       () => setImmediate(() => stream.resume()),
       () => stream.destroy()
     )
@@ -46,6 +72,7 @@ async function terminal(session, push) {
   stream.on('error', () => stream.destroy())
   stream.on('close', () => {
     session.terms.delete(id)
+    for (const watch of term.watchers) watch(null)
     push({ event: 'servers' })
   })
   push({ event: 'servers' })

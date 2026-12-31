@@ -166,7 +166,10 @@
       </div>
     {:else if reading && markdown}
       <div in:fade class="h-full overflow-y-auto bg-background px-5 py-4">
-        <Markdown text={buffer.text} />
+        <Markdown
+          text={buffer.text}
+          base={path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''}
+        />
       </div>
     {:else}
       {#key buffer.path + buffer.revision}

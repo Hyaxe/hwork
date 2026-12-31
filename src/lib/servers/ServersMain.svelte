@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import Bot from '@lucide/svelte/icons/bot'
   import Activity from '@lucide/svelte/icons/activity'
   import Down from '@lucide/svelte/icons/rows-2'
   import Files from '@lucide/svelte/icons/folder'
@@ -15,6 +16,7 @@
   import FilesPane from './FilesPane.svelte'
   import ImportDialog from './ImportDialog.svelte'
   import Overview from './Overview.svelte'
+  import ServerChat from './ServerChat.svelte'
   import ServerDialog from './ServerDialog.svelte'
   import SplitView from './SplitView.svelte'
   import StatsBar from './StatsBar.svelte'
@@ -25,6 +27,10 @@
   const tab = $derived(servers.tab)
   const server = $derived(servers.current)
   let width = $state(1000)
+  /** Without room for both, the chat takes the place of the files. */
+  const roomy = $derived(width >= 900)
+  const chat = $derived(!!server && servers.chatOpen)
+  const files = $derived(!!tab && !!server && servers.filesOpen && (roomy || !chat))
   onMount(() => void servers.start())
 </script>
 
@@ -69,20 +75,31 @@
             >{/snippet}</Tip
         >
         {#if tab}
-          <Tip text={servers.filesOpen ? 'Hide files' : 'Show files'}
+          <Tip text={files ? 'Hide files' : 'Show files'}
             >{#snippet children({ props })}<Button
                 {...props}
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Files"
-                aria-pressed={servers.filesOpen}
+                aria-pressed={files}
                 onclick={() => {
-                  servers.filesOpen = !servers.filesOpen
+                  servers.filesOpen = !files
+                  if (servers.filesOpen && !roomy) servers.chatOpen = false
                   servers.remember()
                 }}><Files /></Button
               >{/snippet}</Tip
           >
         {/if}
+        <Tip text={chat ? 'Hide chat' : 'Chat about this server'}
+          >{#snippet children({ props })}<Button
+              {...props}
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Server chat"
+              aria-pressed={chat}
+              onclick={() => servers.toggleChat()}><Bot /></Button
+            >{/snippet}</Tip
+        >
       </div>
     {/if}
   </header>
@@ -118,11 +135,11 @@
         >
       </Empty>
     {/if}
-    {#if tab && server && servers.filesOpen}
+    {#if files && server}
       <aside
         transition:panel={{ side: 'right' }}
         class="relative flex shrink-0 flex-col border-l"
-        style:width="{Math.min(servers.filesWidth, Math.max(240, width * 0.45))}px"
+        style:width="{Math.min(servers.filesWidth, Math.max(240, width * (chat ? 0.25 : 0.45)))}px"
         aria-label="Files on {server.name}"
       >
         <Resize
@@ -134,6 +151,24 @@
           done={() => servers.remember()}
         />
         {#key server.id}<FilesPane {server} />{/key}
+      </aside>
+    {/if}
+    {#if chat && server}
+      <aside
+        transition:panel={{ side: 'right' }}
+        class="relative flex shrink-0 flex-col border-l"
+        style:width="{Math.min(servers.chatWidth, Math.max(300, width * 0.5))}px"
+        aria-label="Chat about {server.name}"
+      >
+        <Resize
+          bind:width={servers.chatWidth}
+          min={300}
+          max={720}
+          side="left"
+          label="Chat width"
+          done={() => servers.remember()}
+        />
+        <ServerChat {server} />
       </aside>
     {/if}
   </div>

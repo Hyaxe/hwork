@@ -12,6 +12,10 @@ function string(value, limit = 100000) {
   check(typeof value === 'string' && value.trim() && value.length <= limit, 'Missing or oversized text')
   return value.trim()
 }
+const serverPreface = (id) =>
+  'This chat sits beside the terminal of one remote server in hwork. Its resource ID is ' +
+  id +
+  '. Work on it with the hwork tools: terminal_run types a command in a terminal the user is watching and returns what it prints, terminal_read shows that screen and terminal_input answers a program or presses a key. Your own shell and files are on the computer of the user, not on the server. The user can decline a command: then explain what to run instead. Never ask for a password in the chat, the user types it in the terminal.\n\n'
 function createWorkspace(root, host) {
   const db = new DatabaseSync(path.join(root, 'workspace.sqlite'))
   db.exec(
@@ -132,6 +136,24 @@ function createWorkspace(root, host) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS thread_models(thread TEXT,provider INTEGER,model TEXT,PRIMARY KEY(thread,provider))'
   )
+  db.exec('CREATE TABLE IF NOT EXISTS server_threads(thread TEXT PRIMARY KEY,server TEXT NOT NULL)')
+  const serverRow = db.prepare('SELECT server FROM server_threads WHERE thread=?')
+  /** The server a chat was opened beside. It gives no permission by itself. */
+  const serverOf = (id) => serverRow.get(id)?.server ?? null
+  const sitBeside = (id, server) =>
+    db.prepare('INSERT OR REPLACE INTO server_threads VALUES(?,?)').run(id, server)
+  async function createBeside(server) {
+    check(typeof server === 'string')
+    check(
+      (await host.servers('list', {})).some((row) => row.id === server),
+      'Unknown server'
+    )
+    const id = create('', preference().provider ?? 0)
+    // Its work happens on the server, through grants. A plan could not type there at all.
+    configure(id, { ...settings(thread(id)), access: 'ask' })
+    sitBeside(id, server)
+    return id
+  }
   function profileFor(id, index) {
     const profile = config()[index]
     const row = db
@@ -249,6 +271,7 @@ function createWorkspace(root, host) {
       ...page,
       ...live.summary(id),
       owner: orchestrator.owner(id),
+      server: serverOf(id),
       context: live.context(id),
       settings: settings(t),
       requests: live.waiting(id),
@@ -280,14 +303,15 @@ function createWorkspace(root, host) {
   function rows() {
     return db
       .prepare(
-        `SELECT t.*,m.pinned,s.owner,s.branch,o.model FROM (SELECT rowid AS seq,id,folder,title,provider,updated,archived,
+        `SELECT t.*,m.pinned,s.owner,s.branch,o.model,b.server FROM (SELECT rowid AS seq,id,folder,title,provider,updated,archived,
           CASE WHEN EXISTS(SELECT 1 FROM turns WHERE thread=threads.id)
               OR EXISTS(SELECT 1 FROM chat_queue WHERE thread=threads.id)
               OR EXISTS(SELECT 1 FROM scheduled_tasks WHERE thread=threads.id) THEN NULL
             WHEN trim(draft,char(9,10,13,32))!='' THEN 'draft'
             WHEN title='New thread' THEN 'blank' END AS stage FROM threads) t
         LEFT JOIN thread_meta m ON t.id=m.thread LEFT JOIN subagents s ON t.id=s.thread
-        LEFT JOIN thread_models o ON t.id=o.thread AND t.provider=o.provider ORDER BY t.updated DESC,t.seq DESC`
+        LEFT JOIN thread_models o ON t.id=o.thread AND t.provider=o.provider
+        LEFT JOIN server_threads b ON t.id=b.thread ORDER BY t.updated DESC,t.seq DESC`
       )
       .all()
       .map((t) => {
@@ -367,6 +391,7 @@ function createWorkspace(root, host) {
       folder: t.folder || scratch,
       access,
       effort,
+      server: task ? null : serverOf(t.id),
       orchestrate: !task && !orchestrator.owner(t.id),
       write: !task && (legacy ? !!p.write : ['edits', 'full'].includes(access))
     }
@@ -392,8 +417,10 @@ function createWorkspace(root, host) {
     const chart = /\b(chart|plot|graph|gr[aá]fico|graficar|grafic[aá])s?\b/iu.test(prompt)
       ? 'For charts use a fenced hwork-chart JSON block with type (bar, line or area), title, optional subtitle, labels (strings) and values (numbers), 2 to 100 matching entries. Use only known data.\n'
       : ''
+    const server = task ? null : serverOf(t.id)
     const input =
       (p.preface || '') +
+      (server && !session?.resume ? serverPreface(server) : '') +
       chart +
       (history ? 'Prior messages for context:\n' + history + '\n\nCurrent user request:\n' : '') +
       prompt
@@ -607,6 +634,7 @@ function createWorkspace(root, host) {
       if (!p.anchor) db.prepare('UPDATE chat_state SET unread=0 WHERE thread=?').run(p.id)
       return load(p.id, p.anchor, p.direction)
     }
+    if (action === 'new' && p.server !== undefined) return createBeside(p.server)
     if (action === 'new') return create(p.folder, preference().provider ?? p.provider)
     if (action === 'projects') return projects(p)
     if (action === 'project') {
@@ -647,7 +675,7 @@ function createWorkspace(root, host) {
     const t = thread(p.id)
     if (action === 'configure') {
       check(!t.archived)
-      return update(p, t)
+      return update(p, t, !!serverOf(t.id))
     }
     if (action === 'respond') return live.respond(p)
     if (action === 'sendQueued') {
@@ -697,7 +725,11 @@ function createWorkspace(root, host) {
       else db.prepare('DELETE FROM thread_models WHERE thread=? AND provider=?').run(t.id, p.provider)
       return
     }
-    if (action === 'fork') return conversations.fork(t, p.turn)
+    if (action === 'fork') {
+      const id = conversations.fork(t, p.turn)
+      if (serverOf(t.id)) sitBeside(id, serverOf(t.id))
+      return id
+    }
     if (action === 'pin') return conversations.pin(t.id, p.value)
     if (action === 'forgetSessions') {
       check(![...runs.values()].some((r) => r.thread === t.id), 'Stop active turns first.')
@@ -812,8 +844,11 @@ function createWorkspace(root, host) {
     },
     ask: live.ask,
     orchestrator,
+    serverOf,
     catalog: (p = {}) => invoke('catalog', p),
     checkFolder,
+    /** Where the thread's agent runs, which is what its relative paths start from. */
+    folderOf: (id) => thread(id).folder || scratch,
     registerProject,
     close() {
       closed = true

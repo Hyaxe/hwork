@@ -80,6 +80,14 @@ An empty thread shows `Sky.svelte` behind the composer: dithered clouds, stars a
 
 `src/lib/app/app.svelte.ts` is the shell store. Useful calls: `app.toast`, `app.error(error)`, `app.insert(text)` to put text in the composer, `app.go(area)`, `app.open(threadId)`, `app.loadResources()`, `app.resources`, `app.now`. Runtime calls go through `call(module, action, payload)` and `listen(handler)` in `$lib/api`. Confirmations raised by the runtime appear in the shell's own dialog, so screens do not ask twice.
 
+One open thread is a `Chat` (`src/lib/chat/chat.svelte.ts`). `app` is the one in Threads and `serverChat` the one beside a server. Components inside a thread call `useChat()` instead of `app` for the thread, its settings and its grants, so both can be open at once. `Conversation.svelte` holds the messages and the composer for both.
+
+## Access to servers and databases
+
+The list of what a chat can use is made for many entries. What already has access comes first with its time left, then servers and databases, connected ones on top. A row is one line and its control stays quiet until something was allowed. Each section shows six rows and a "Show all" button. Above six entries a field finds them by name, address, folder, tag or environment.
+
+Beside a server only that server matters, so its access and terminal sit under the message instead of the project row.
+
 ## Threads and attached text
 
 A new thread enters the list with its first character or image and leaves it when emptied. Until the first message is sent, its row says Draft in `text-draft`, where the age goes.
@@ -87,5 +95,7 @@ A new thread enters the list with its first character or image and leaves it whe
 Settled threads live in a dock at the bottom of the sidebar with a scroll of its own. It takes at most half of the height, starts closed and remembers its state. A filter looks inside closed groups.
 
 Attached text is a card with an icon, a name and its size: compact in the composer, with a short excerpt in a sent message. Attached rows open as a grid with a fixed header and row numbers that scrolls both ways, with long values cut and shown in full on hover. Tables in replies scroll sideways instead of breaking words. Code in messages, commands and approvals uses the colours of `src/lib/code/theme.ts`. Terminal excerpts use the colours of the terminal.
+
+A request sits above the prompt and its answers are always visible. Only its content scrolls, up to 42% of the height of the thread (`--pane`), with the terminal open too. Parameters sent as JSON read as a description, the remaining values and the command. None is left out: what an approval covers has to be readable before agreeing.
 
 The project of a new thread is chosen under the prompt from a searchable list. The current project is marked, arrows and Enter choose, and the menu keeps its height while filtering. Names that start with the text come first. The parent folder appears when two projects share a name or when only the path matches.

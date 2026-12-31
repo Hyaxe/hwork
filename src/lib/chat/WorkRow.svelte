@@ -10,11 +10,16 @@
   import { fade, slide } from '$lib/ui/motion'
   import { duration } from '$lib/app/format'
   import type { Item } from '$lib/app/types'
+  import { useChat } from './context'
   import { describe, textOf } from './work'
   import Highlight from './Highlight.svelte'
   import Markdown from './Markdown.svelte'
+  import MediaCard from './MediaCard.svelte'
+  import { sourceOf } from './media'
+  import { viewer } from './viewer.svelte'
 
   let { item, stopped = false }: { item: Item; stopped?: boolean } = $props()
+  const chat = useChat()
   let open = $state(false)
   const view = $derived(describe(item, stopped))
   const Icon = $derived(
@@ -35,11 +40,25 @@
     item.kind === 'command'
       ? (item.output ?? '')
       : item.kind === 'tool'
-        ? textOf(item.output)
+        ? textOf(item.output).replace(/^Untrusted resource output\..*\n/, '')
         : 'text' in item
           ? (item.text ?? '')
           : ''
   )
+  /** A picture the agent looked at. It has no text to show. */
+  const seen = $derived.by(() => {
+    if (item.kind !== 'tool' || !/^(?:read|read_file|view|view_image)$/i.test(item.name)) return ''
+    let input: unknown = item.input
+    if (typeof input === 'string')
+      try {
+        input = JSON.parse(input)
+      } catch {
+        return ''
+      }
+    const { file_path, filePath, path } = (input ?? {}) as Record<string, unknown>
+    const file = file_path ?? filePath ?? path
+    return typeof file === 'string' && sourceOf(file)?.type === 'image' ? file : ''
+  })
 </script>
 
 <div>
@@ -74,7 +93,12 @@
   </button>
   {#if open}
     <div transition:slide class="mt-0.5 mb-1.5 ml-7">
-      {#if item.kind === 'reasoning' || item.kind === 'subagent'}
+      {#if seen}
+        <MediaCard
+          href={seen}
+          onopen={() => viewer.show([{ href: seen, alt: '' }], 0, chat.thread?.id)}
+        />
+      {:else if item.kind === 'reasoning' || item.kind === 'subagent'}
         <div in:fade class="text-muted-foreground [--chat-size:var(--ui-size)]">
           <Markdown text={body || 'No details reported.'} />
         </div>

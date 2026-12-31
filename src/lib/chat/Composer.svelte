@@ -1,6 +1,6 @@
 <script lang="ts">
   import { flip, pop, rise, slide } from '$lib/ui/motion'
-  import { tick, untrack } from 'svelte'
+  import { tick, untrack, type Snippet as Snippet_ } from 'svelte'
   import Plus from '@lucide/svelte/icons/plus'
   import Up from '@lucide/svelte/icons/arrow-up'
   import Square from '@lucide/svelte/icons/square'
@@ -27,6 +27,7 @@
   import { preferences } from '$lib/settings/preferences.svelte'
   import type { Access, ItemOf } from '$lib/app/types'
   import { insertSuggestion, suggestionAt } from './composer'
+  import { useChat } from './context'
   import { compose, summary, unpack, type Snippet } from './snippet'
   import SnippetCard from './SnippetCard.svelte'
   import ProjectMark from '$lib/app/ProjectMark.svelte'
@@ -36,16 +37,30 @@
   import RequestCard from './RequestCard.svelte'
   import ResourceMenu from './ResourceMenu.svelte'
 
-  let { branch = '' }: { branch?: string } = $props()
+  let {
+    branch = '',
+    below
+  }: {
+    branch?: string
+    /** Replaces the row with the project and its resources. */
+    below?: Snippet_
+  } = $props()
+
+  const chat = useChat()
+  /** Beside a server, what counts is the access to that server, chosen below the message. */
+  const beside = chat !== app
+  const server = $derived(
+    app.resources.find((r) => r.kind === 'servers' && r.id === chat.current?.server)
+  )
 
   type Attachment = { id: string; name: string; preview?: string }
   type Suggestion = { icon: typeof File; label: string; detail?: string; run: () => string | void }
 
-  const thread = $derived(app.thread!)
+  const thread = $derived(chat.thread!)
   /** The composer is keyed by thread. Work that finishes after a switch must still reach this one. */
-  const threadId = untrack(() => app.thread!.id)
+  const threadId = untrack(() => chat.thread!.id)
   const settings = $derived(thread.settings)
-  const draft = untrack(() => unpack(app.thread!.draft ?? ''))
+  const draft = untrack(() => unpack(chat.thread!.draft ?? ''))
   let value = $state(draft.text)
   /** Text attached from a terminal, a file or a database. It travels inside the message. */
   let snippets = $state<(Snippet & { id: number })[]>([])
@@ -63,11 +78,11 @@
   let saveTimer: ReturnType<typeof setTimeout>
   let unsaved: string | null = null
 
-  const running = $derived(app.running)
+  const running = $derived(chat.running)
   const request = $derived(thread.requests[0])
   const plan = $derived(running?.items.findLast((i) => i.kind === 'plan') as ItemOf<'plan'> | undefined)
   const model = $derived(
-    app.provider?.models.find((m) => m.id === (settings.model || app.provider?.default))
+    chat.provider?.models.find((m) => m.id === (settings.model || chat.provider?.default))
   )
   const efforts = $derived(model?.efforts ?? [])
   const context = $derived(
@@ -104,11 +119,11 @@
     input.style.height = Math.min(input.scrollHeight, 320) + 'px'
   })
   $effect(() => {
-    const insertion = app.insertion
+    const insertion = chat.insertion
     if (!insertion) return
     untrack(() => {
       add(insertion.text)
-      app.insertion = null
+      chat.insertion = null
       save()
       void tick().then(() => {
         input?.focus()
@@ -158,7 +173,7 @@
       icon: m.icon,
       label: m.label.toLowerCase().replace(' ', '-'),
       detail: m.detail,
-      run: () => void app.configure({ access: m.id })
+      run: () => void chat.configure({ access: m.id })
     })),
     {
       icon: Branch,
@@ -176,7 +191,7 @@
       icon: Plus,
       label: 'new',
       detail: 'Start another thread here',
-      run: () => void app.create(thread.folder)
+      run: () => void chat.create(thread.folder)
     }
   ]
 
@@ -187,7 +202,9 @@
     index = 0
     if (!found) return (suggestions = [])
     if (found.kind === '/') {
-      suggestions = commands.filter((c) => c.label.includes(found.query.toLowerCase()))
+      suggestions = (beside ? commands.filter((c) => /^(model|new)$/.test(c.label)) : commands).filter(
+        (c) => c.label.includes(found.query.toLowerCase())
+      )
       return
     }
     const query = found.query.toLowerCase()
@@ -247,7 +264,7 @@
     snippets = []
     range = undefined
     if (
-      !(await app.send(
+      !(await chat.send(
         prompt || 'Look at the attached image.',
         files.map((f) => f.id),
         steer
@@ -261,7 +278,7 @@
     busy = false
   }
   async function stop() {
-    if (running) await app.act('stop', { turn: running.id })
+    if (running) await chat.act('stop', { turn: running.id })
   }
 
   async function attach(files: Iterable<globalThis.File>) {
@@ -275,7 +292,7 @@
         reader.onload = () => resolve(reader.result as string)
         reader.readAsDataURL(file)
       })
-      const list = await app.act(
+      const list = await chat.act(
         'attachments',
         { op: 'paste', type: file.type, data: url.split(',')[1] },
         threadId
@@ -288,12 +305,12 @@
     }
   }
   async function detach(id: string) {
-    const list = await app.act('attachments', { op: 'remove', key: id }, threadId)
+    const list = await chat.act('attachments', { op: 'remove', key: id }, threadId)
     if (list) attachments = attachments.filter((a) => a.id !== id)
   }
 
   $effect(() => {
-    if (app.picker !== 'model') return
+    if (app.picker !== 'model' || !chat.active) return
     picker?.show()
     app.picker = ''
   })
@@ -304,7 +321,7 @@
   }
   const picking = (name: 'effort' | 'access') => ({
     get open() {
-      return app.picker === name
+      return chat.active && app.picker === name
     },
     set open(value) {
       app.picker = value ? name : ''
@@ -332,10 +349,10 @@
         return
       }
     }
-    if (event.key === 'Tab' && event.shiftKey) {
+    if (event.key === 'Tab' && event.shiftKey && !beside) {
       event.preventDefault()
       const next = modes[(modes.indexOf(mode) + 1) % modes.length]
-      void app.configure({ access: next.id })
+      void chat.configure({ access: next.id })
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && running) {
       event.preventDefault()
       void submit(true)
@@ -432,7 +449,7 @@
             variant="ghost"
             size="xs"
             onclick={async () => {
-              await app.act('sendQueued', { item: item.id }, threadId)
+              await chat.act('sendQueued', { item: item.id }, threadId)
             }}>Send</Button
           >
         {/if}
@@ -440,10 +457,10 @@
           variant="ghost"
           size="xs"
           onclick={async () => {
-            const text = await app.act('unqueue', { item: item.id }, threadId)
+            const text = await chat.act('unqueue', { item: item.id }, threadId)
             if (typeof text === 'string') add(text)
             if (item.attachments?.length)
-              attachments = (await app.act('attachments', { op: 'list' }, threadId)) ?? attachments
+              attachments = (await chat.act('attachments', { op: 'list' }, threadId)) ?? attachments
             save()
             input?.focus()
           }}>Edit</Button
@@ -451,7 +468,7 @@
       </div>
     {/each}
     {#if snippets.length}
-      <div transition:slide class="flex flex-wrap gap-2 px-3 pt-3">
+      <div transition:slide class="flex max-h-36 flex-wrap gap-2 overflow-y-auto px-3 pt-3">
         {#each snippets as snippet (snippet.id)}
           <div animate:flip transition:pop>
             <SnippetCard
@@ -493,6 +510,12 @@
       bind:this={input}
       bind:value
       data-composer
+      {@attach (node) => {
+        chat.input = node
+        return () => {
+          if (chat.input === node) chat.input = undefined
+        }
+      }}
       rows="1"
       aria-label="Message"
       spellcheck="false"
@@ -500,8 +523,10 @@
         ? 'Or tell it what to do instead'
         : running
           ? 'Add a follow-up'
-          : 'Ask anything, @ to mention, / for commands'}
-      class="block max-h-80 min-h-[52px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-(length:--chat-size) leading-[1.5] outline-none placeholder:text-faint"
+          : beside
+            ? 'Ask about this server'
+            : 'Ask anything, @ to mention, / for commands'}
+      class="block max-h-[min(20rem,calc(var(--pane,100dvh)*0.35))] min-h-[52px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-(length:--chat-size) leading-[1.5] outline-none placeholder:text-faint"
       oninput={() => {
         save()
         void suggest()
@@ -530,7 +555,7 @@
         <DropdownMenu.Content align="start" side="top">
           <DropdownMenu.Item
             onSelect={async () => {
-              const list = await app.act('attachments', { op: 'add' }, threadId)
+              const list = await chat.act('attachments', { op: 'add' }, threadId)
               if (list) attachments = list
             }}><Image />Add an image</DropdownMenu.Item
           >
@@ -555,13 +580,13 @@
                 })
               }, 60)}><Slash />Commands</DropdownMenu.Item
           >
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item onSelect={() => (app.panelTab = 'resources')}
-            ><Network />Give access to a resource</DropdownMenu.Item
-          >
-          <DropdownMenu.Item onSelect={() => (app.settingsPage = 'data')}
-            ><Clock />Schedule a task</DropdownMenu.Item
-          >
+          {#if !beside}<DropdownMenu.Separator />
+            <DropdownMenu.Item onSelect={() => (app.panelTab = 'resources')}
+              ><Network />Give access to a resource</DropdownMenu.Item
+            >
+            <DropdownMenu.Item onSelect={() => (app.settingsPage = 'data')}
+              ><Clock />Schedule a task</DropdownMenu.Item
+            >{/if}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
 
@@ -579,7 +604,7 @@
             <DropdownMenu.Label>Reasoning effort</DropdownMenu.Label>
             <DropdownMenu.RadioGroup
               value={settings.effort || model?.effort}
-              onValueChange={(effort) => app.configure({ effort })}
+              onValueChange={(effort) => chat.configure({ effort })}
             >
               {#each efforts as effort}<DropdownMenu.RadioItem value={effort}
                   ><span class="capitalize">{effort}</span></DropdownMenu.RadioItem
@@ -588,35 +613,37 @@
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       {/if}
-      <DropdownMenu.Root bind:open={accessMenu.open}>
-        <DropdownMenu.Trigger
-          class={[
-            'flex h-7 items-center gap-1.5 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
-            settings.access === 'full' ? 'text-waiting' : 'text-muted-foreground hover:text-foreground'
-          ]}
-          aria-label="Access: {mode.label}"
-          title="Access ({preferences.keys('access')})"
-        >
-          <mode.icon class="size-4" /><span class="@max-[440px]:sr-only">{mode.label}</span>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="start" side="top" class="w-72" onCloseAutoFocus={refocus}>
-          <DropdownMenu.RadioGroup
-            value={settings.access}
-            onValueChange={(access) => app.configure({ access: access as Access })}
+      {#if !beside}<DropdownMenu.Root bind:open={accessMenu.open}>
+          <DropdownMenu.Trigger
+            class={[
+              'flex h-7 items-center gap-1.5 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+              settings.access === 'full'
+                ? 'text-waiting'
+                : 'text-muted-foreground hover:text-foreground'
+            ]}
+            aria-label="Access: {mode.label}"
+            title="Access ({preferences.keys('access')})"
           >
-            {#each modes as m (m.id)}
-              <DropdownMenu.RadioItem value={m.id} class="items-start py-1.5"
-                ><m.icon class="mt-0.5" /><span
-                  ><span class="block text-foreground">{m.label}</span><span
-                    class="text-xs text-muted-foreground">{m.detail}</span
-                  ></span
-                ></DropdownMenu.RadioItem
-              >
-            {/each}
-          </DropdownMenu.RadioGroup>
-          <p class="border-t px-2 pt-1.5 pb-1 text-xs text-faint">Shift Tab switches between them</p>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
+            <mode.icon class="size-4" /><span class="@max-[440px]:sr-only">{mode.label}</span>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="start" side="top" class="w-72" onCloseAutoFocus={refocus}>
+            <DropdownMenu.RadioGroup
+              value={settings.access}
+              onValueChange={(access) => chat.configure({ access: access as Access })}
+            >
+              {#each modes as m (m.id)}
+                <DropdownMenu.RadioItem value={m.id} class="items-start py-1.5"
+                  ><m.icon class="mt-0.5" /><span
+                    ><span class="block text-foreground">{m.label}</span><span
+                      class="text-xs text-muted-foreground">{m.detail}</span
+                    ></span
+                  ></DropdownMenu.RadioItem
+                >
+              {/each}
+            </DropdownMenu.RadioGroup>
+            <p class="border-t px-2 pt-1.5 pb-1 text-xs text-faint">Shift Tab switches between them</p>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>{/if}
 
       <div class="ml-auto flex items-center gap-1.5">
         {#if context !== null}
@@ -696,24 +723,28 @@
   </div>
 
   <div class="@container flex h-9 min-w-0 items-center gap-0.5 px-2 text-xs text-muted-foreground">
-    {#if thread.history.length}
-      <span class="flex min-w-0 items-center gap-1.5 px-1.5" title={thread.folder}
-        ><ProjectMark folder={thread.folder} size={14} /><span class="truncate"
-          >{thread.folder ? app.projectName(thread.folder) : 'Scratch'}</span
-        ></span
-      >
-    {:else}
-      <ProjectPicker />
-    {/if}
-    {#if branch}
-      <button
-        class="flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
-        onclick={() => app.togglePanel('changes')}
-        ><Branch class="size-3.5 shrink-0" /><span class="truncate font-mono text-2xs">{branch}</span
-        ></button
-      >
-    {/if}
-    <span class="ml-auto"></span>
-    <ResourceMenu />
+    {#if below}{@render below()}{:else}{#if server}
+        <span class="flex min-w-0 items-center gap-1.5 px-1.5"
+          ><Server class="size-3.5 shrink-0" /><span class="truncate">{server.name}</span></span
+        >
+      {:else if thread.history.length}
+        <span class="flex min-w-0 items-center gap-1.5 px-1.5" title={thread.folder}
+          ><ProjectMark folder={thread.folder} size={14} /><span class="truncate"
+            >{thread.folder ? app.projectName(thread.folder) : 'Scratch'}</span
+          ></span
+        >
+      {:else}
+        <ProjectPicker />
+      {/if}
+      {#if branch}
+        <button
+          class="flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+          onclick={() => app.togglePanel('changes')}
+          ><Branch class="size-3.5 shrink-0" /><span class="truncate font-mono text-2xs">{branch}</span
+          ></button
+        >
+      {/if}
+      <span class="ml-auto"></span>
+      <ResourceMenu />{/if}
   </div>
 </div>

@@ -10,6 +10,7 @@ One local Node runtime owns all state. The browser and the Electron window are e
 
 - `server/runtime.cjs` exports `createRuntime({ root, demo, ui })` returning `{ call(module, action, payload), subscribe(listener), mount(req, res), close() }`. It never requires `electron`.
 - `server/http.cjs` serves the built UI and one WebSocket at `/ws`.
+- `GET /media?thread=&path=` returns a local picture, video or sound that a message points to, with ranges. It needs the session cookie, refuses requests from other origins, takes its type from the extension of the real file and answers 404 for anything else. `electron/media.cjs` resolves the path.
 - Request frame `{ id, module, action, payload }`. Reply `{ id, ok, value }` or `{ id, ok: false, error, detail? }`. Push frames have `event` and no `id`.
 - Loopback only. Check Host and Origin on every request and upgrade. A launch token in the URL is exchanged for an HttpOnly SameSite=Strict cookie and removed from the address bar.
 - One runtime per profile. `runtime.json` in the profile holds pid, port and token. A second launch (browser or Electron) attaches to the live runtime and takes over a stale file.
@@ -54,6 +55,7 @@ Existing `workspace` actions stay. A turn row now carries `items`, and a thread 
 - `workspace.sendQueued { id, item }` sends a queued message now, with its own images. The current draft is not touched.
 - `workspace.unqueue { id, item }` returns the text and restores any queued images to pending attachments. `workspace.stop { id, turn }` interrupts.
 - `workspace.respond { id, request, option, answers }` answers an approval or a question.
+- `workspace.new { server }` creates a thread beside a server. It has no folder, starts with `ask` access and carries `server` in its row and when loaded. It grants nothing by itself.
 - `workspace.settle { id, value }` marks a thread done; new activity brings it back.
 
 Turn rows include `model`, `effort`, `usage: { input, output, cacheRead }` and `attachments: [{ id, name, url }]` with data URLs. Draft attachments include `preview`, a data URL up to 1.5 MB or null. Queued messages can include attachments. Thread load returns `context: { used, size } | null` when the provider reports context usage.
@@ -105,7 +107,7 @@ Provider IDs are append-only indexes into `electron/providers/names.json`. Codex
 
 `electron/agent/index.cjs` exports `createAgentTools({ root, servers, databases, ask })` returning `{ handle(req, res), endpoint(thread, turn), grants(action, payload), close() }`. It is an MCP server over streamable HTTP mounted at `/mcp/`, with a bearer token per thread run.
 
-- Tools: `list_resources`, `db_schema`, `db_query`, `db_execute`, `ssh_run`, `ssh_read_file`, `ssh_list_files`.
+- Tools: `list_resources`, `db_schema`, `db_query`, `db_execute`, `ssh_run`, `ssh_read_file`, `ssh_list_files`, `terminal_run`, `terminal_read`, `terminal_input`. The terminal ones type in a shell the person can see. See [Servers](servers.md#chat-beside-a-server).
 - A grant is `{ thread, kind, resource, level: 'read'|'write', expires }`. Every call checks thread, resource, level, expiry and that the connection is unchanged.
 - Without a grant, the tool raises an approval in the thread with Once, For this chat (1 hour) and Deny. The agent waits for the answer.
 - `call('grants', 'list' | 'set' | 'revoke', ...)` manages them from the UI. Revoking cancels work in flight.

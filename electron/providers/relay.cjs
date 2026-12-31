@@ -6,6 +6,7 @@ const readTools = [
   'list_resources',
   'ssh_read_file',
   'ssh_list_files',
+  'terminal_read',
   'db_query',
   'db_schema',
   ...planTools

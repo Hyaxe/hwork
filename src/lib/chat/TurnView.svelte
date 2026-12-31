@@ -10,7 +10,9 @@
   import { app } from '$lib/app/app.svelte'
   import { compact, duration, modelName, providerMarks, providerNames } from '$lib/app/format'
   import type { Turn } from '$lib/app/types'
+  import { useChat } from './context'
   import { blocks } from './work'
+  import { viewer } from './viewer.svelte'
   import Markdown from './Markdown.svelte'
   import WorkLog from './WorkLog.svelte'
   import EditCard from './EditCard.svelte'
@@ -22,6 +24,7 @@
   import { fences, unpack } from './snippet'
 
   let { turn, last }: { turn: Turn; last: boolean } = $props()
+  const chat = useChat()
   let copied = $state(false)
   let expanded = $state(false)
   const live = $derived(!turn.finished)
@@ -39,11 +42,18 @@
     copied = true
     setTimeout(() => (copied = false), 1200)
   }
+  function preview(id: string) {
+    const shown = (turn.attachments ?? []).filter((file) => file.url)
+    viewer.show(
+      shown.map((file) => ({ href: file.url!, alt: file.name })),
+      shown.findIndex((file) => file.id === id)
+    )
+  }
   async function fork() {
-    const id = await app.act('fork', { turn: turn.id })
+    const id = await chat.act('fork', { turn: turn.id })
     if (id) {
       await app.refresh()
-      await app.open(id)
+      await chat.open(id)
     }
   }
 </script>
@@ -60,8 +70,15 @@
     {#if turn.attachments?.length}
       <div class="mb-2 flex flex-wrap justify-end gap-2">
         {#each turn.attachments as file (file.id)}
-          {#if file.url}<a href={file.url} target="_blank" rel="noreferrer"
-              ><img src={file.url} alt={file.name} class="max-h-52 rounded-lg border object-cover" /></a
+          {#if file.url}<button
+              class="cursor-zoom-in rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Preview {file.name}"
+              onclick={() => preview(file.id)}
+              ><img
+                src={file.url}
+                alt={file.name}
+                class="max-h-52 rounded-lg border object-cover"
+              /></button
             >
           {:else}<span class="rounded-md border px-2 py-1 text-xs text-muted-foreground"
               >{file.name}</span
@@ -91,7 +108,7 @@
     <div
       class="mt-1 flex h-6 opacity-0 transition-opacity group-focus-within/user:opacity-100 group-hover/user:opacity-100"
     >
-      <Button variant="ghost" size="xs" onclick={() => app.insert(text)}><Pencil />Edit as new</Button>
+      <Button variant="ghost" size="xs" onclick={() => chat.insert(text)}><Pencil />Edit as new</Button>
     </div>
   </div>
 {/snippet}
@@ -152,7 +169,7 @@
         <p class="min-w-0 grow [overflow-wrap:anywhere]">
           {turn.error || 'The provider stopped before finishing.'}
         </p>
-        {#if last}<Button variant="secondary" size="xs" onclick={() => app.send(turn.prompt)}
+        {#if last}<Button variant="secondary" size="xs" onclick={() => chat.send(turn.prompt)}
             ><Retry />Try again</Button
           >{/if}
       </div>

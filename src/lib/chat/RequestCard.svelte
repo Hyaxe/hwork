@@ -5,10 +5,13 @@
   import { fade, flip, slide } from '$lib/ui/motion'
   import { app } from '$lib/app/app.svelte'
   import type { Request } from '$lib/app/types'
+  import { useChat } from './context'
+  import { approval } from './approval'
   import EditCard from './EditCard.svelte'
   import Highlight from './Highlight.svelte'
 
   let { request, count }: { request: Request; count: number } = $props()
+  const chat = useChat()
   let sending = $state(false)
   let answers = $state<Record<string, string[]>>({})
   let other = $state<Record<string, string>>({})
@@ -19,10 +22,15 @@
       ?.environment
   )
 
+  const view = $derived(approval(request))
+  const limit = 'max-h-[calc(var(--pane,100dvh)*0.42)] overflow-y-auto'
+  const code =
+    'mt-2.5 rounded-md bg-well px-3 py-2 font-mono text-xs leading-[1.6] whitespace-pre-wrap [overflow-wrap:anywhere]'
+
   async function respond(option: string, value?: Record<string, string[]>) {
     if (sending) return
     sending = true
-    await app.respond(request, option, value)
+    await chat.respond(request, option, value)
     sending = false
   }
   function pick(label: string) {
@@ -55,7 +63,7 @@
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
-      app.area !== 'threads' ||
+      !chat.active ||
       app.settingsPage ||
       app.palette ||
       app.interactions.length
@@ -80,7 +88,14 @@
     {#if request.kind === 'approval'}<Shield class="size-4 text-waiting" />{:else}<Question
         class="size-4 text-waiting"
       />{/if}
-    <h3 class="min-w-0 truncate text-base font-medium">{question?.text ?? request.title}</h3>
+    <h3
+      class={[
+        'min-w-0 text-base font-medium',
+        question ? 'max-h-36 overflow-y-auto [overflow-wrap:anywhere]' : 'truncate'
+      ]}
+    >
+      {question?.text ?? request.title}
+    </h3>
     {#if environment === 'production'}<span transition:fade class="text-xs font-medium text-waiting"
         >production</span
       >{/if}
@@ -94,22 +109,22 @@
       >{/if}
   </header>
   {#if request.kind === 'approval'}
-    {#if request.detail}<p
-        transition:slide
-        class="mt-1 text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
-      >
-        {request.detail}
-      </p>{/if}
-    {#if request.command}<pre
-        transition:slide
-        class="mt-2.5 max-h-40 overflow-auto rounded-md bg-well px-3 py-2 font-mono text-xs leading-[1.6] whitespace-pre-wrap"><Highlight
-          inline
-          code={request.command}
-          lang="shellscript"
-        /></pre>{/if}
-    {#if request.files?.length}<div transition:slide class="max-h-72 overflow-auto">
-        <EditCard files={request.files} open />
-      </div>{/if}
+    <!-- Only this part scrolls, so the answers stay on screen however long the request is. -->
+    <div class="{limit} -mx-1 px-1">
+      {#if view.detail}<p
+          class="mt-1 text-sm whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
+        >
+          {view.detail}
+        </p>{/if}
+      <!-- Before the command: a flag that changes what it may do must not need scrolling. -->
+      {#if view.rest}<pre class="{code} text-muted-foreground">{view.rest}</pre>{/if}
+      {#if view.command}<pre class={code}><Highlight
+            inline
+            code={view.command}
+            lang="shellscript"
+          /></pre>{/if}
+      {#if request.files?.length}<EditCard files={request.files} open />{/if}
+    </div>
     <div in:fade class="mt-3 flex flex-wrap gap-2">
       {#each request.options as option, i (option.id)}
         <Button
@@ -126,7 +141,7 @@
       {/each}
     </div>
   {:else if question}
-    <div in:fade class="mt-2 -mx-2 flex flex-col">
+    <div in:fade class="mt-2 -mx-2 flex flex-col {limit}">
       {#each question.options as option, i (option.label)}
         {@const chosen = answers[question.id]?.includes(option.label)}
         <button

@@ -67,6 +67,10 @@ function position(index: number) {
 }
 const panel = (name: PanelTab) => () => app.area === 'threads' && app.togglePanel(name)
 
+/** The chat on screen: the one beside a server, or the open thread. */
+const near = () => (app.side?.active ? app.side : app)
+const besideServer: Action[] = ['compose', 'model', 'effort', 'stop', 'latest']
+
 const run: Record<Action, () => unknown> = {
   palette: () => (app.palette = !app.palette),
   threads: () => app.go('threads'),
@@ -82,12 +86,15 @@ const run: Record<Action, () => unknown> = {
   previousThread: () => stepThread(-1),
   waitingThread: nextWaiting,
   addProject: () => app.addProject(),
-  compose: () => document.querySelector<HTMLElement>('[data-composer]')?.focus(),
+  compose: () => near().focus(),
   model: () => (app.picker = 'model'),
   effort: () => (app.picker = 'effort'),
   access: () => (app.picker = 'access'),
-  stop: () => app.running && app.act('stop', { turn: app.running.id }),
-  latest: () => (app.latest = Date.now()),
+  stop: () => {
+    const chat = near()
+    return chat.running && chat.act('stop', { turn: chat.running.id })
+  },
+  latest: () => (near().latest = Date.now()),
   rename: () => {
     app.sidebarOpen = true
     app.renaming = app.selected
@@ -111,7 +118,7 @@ const run: Record<Action, () => unknown> = {
 /** Runs an action from a key, a menu or the palette. */
 export function perform(action: Action) {
   const { group } = actions[action]
-  if (group === 'This thread' && !app.thread) return
+  if (group === 'This thread' && !near().thread) return
   if (['rename', 'pin', 'settle', 'archive'].includes(action) && app.owner) return
   return run[action]()
 }
@@ -125,6 +132,7 @@ function allowed(action: Action | undefined, target: Element) {
   if (action === 'threads' || action === 'servers' || action === 'databases') return true
   if (target.closest('.xterm')) return false
   const group = action && actions[action].group
+  if (action && app.side?.active && !app.settingsPage && besideServer.includes(action)) return true
   if (app.settingsPage) return group === 'Navigate' || group === 'Threads'
   return (
     !(group === 'This thread' || group === 'Panels') || app.area === 'threads' || action === 'sidebar'

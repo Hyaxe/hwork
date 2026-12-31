@@ -5,6 +5,7 @@
   import { Button, Dialog } from '$lib/ui'
   import { flip, rise } from '$lib/ui/motion'
   import { app } from '../app.svelte'
+  import MediaViewer from '$lib/chat/MediaViewer.svelte'
   import Palette from './Palette.svelte'
   import PasswordDialog from './PasswordDialog.svelte'
   import PathPicker from './PathPicker.svelte'
@@ -13,6 +14,7 @@
 </script>
 
 {#if app.palette}<Palette />{/if}
+<MediaViewer />
 
 {#if request}
   {#key request.id}

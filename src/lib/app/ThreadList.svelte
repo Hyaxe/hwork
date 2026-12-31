@@ -13,6 +13,7 @@
   import Undo from '@lucide/svelte/icons/undo-2'
   import Archive from '@lucide/svelte/icons/archive'
   import Pencil from '@lucide/svelte/icons/pencil'
+  import Server from '@lucide/svelte/icons/server'
   import Bot from '@lucide/svelte/icons/bot'
   import X from '@lucide/svelte/icons/x'
   import Messages from '@lucide/svelte/icons/messages-square'
@@ -45,6 +46,11 @@
     }
   }
 
+  const serverOf = (row: ThreadRow) =>
+    row.server ? app.resources.find((r) => r.kind === 'servers' && r.id === row.server) : undefined
+  /** Where a thread works: a project, a server or neither. */
+  const place = (row: ThreadRow) =>
+    row.folder ? app.projectName(row.folder) : (serverOf(row)?.name ?? 'Scratch')
   const matches = $derived.by(() => {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     return app
@@ -52,9 +58,7 @@
       .filter(
         (row) =>
           (project === null || row.folder === project) &&
-          words.every((word) =>
-            (app.projectName(row.folder) + ' ' + row.title).toLowerCase().includes(word)
-          )
+          words.every((word) => (place(row) + ' ' + row.title).toLowerCase().includes(word))
       )
   })
   const groups = $derived.by(() => {
@@ -162,6 +166,13 @@
   </button>
 {/snippet}
 
+{#snippet mark(row: ThreadRow)}
+  {#if serverOf(row)}<Server class="size-3.5 shrink-0 text-muted-foreground" />{:else}<ProjectMark
+      folder={row.folder}
+      size={14}
+    />{/if}
+{/snippet}
+
 {#snippet rows(group: Group)}
   {#each group.tall ? group.rows : group.rows.slice(0, more) as row (row.id)}
     {@const current = row.id === app.selected || row.id === app.owner?.id}
@@ -204,8 +215,8 @@
                   transition:fade
                   class="flex h-[18px] items-center gap-1.5 text-xs text-muted-foreground"
                 >
-                  <ProjectMark folder={row.folder} size={14} />
-                  <span class="truncate">{row.folder ? app.projectName(row.folder) : 'Scratch'}</span>
+                  {@render mark(row)}
+                  <span class="truncate">{place(row)}</span>
                   <span
                     class="ml-auto flex shrink-0 items-center gap-1.5 tabular group-hover:opacity-0 group-focus-within:opacity-0"
                   >
@@ -232,7 +243,7 @@
                 </span>
               {/if}
               <span class={['flex items-center gap-2', group.tall ? 'h-[22px]' : 'h-[30px]']}>
-                {#if !group.tall}<ProjectMark folder={row.folder} size={14} />{/if}
+                {#if !group.tall}{@render mark(row)}{/if}
                 {#if app.renaming === row.id}
                   <input
                     in:fade

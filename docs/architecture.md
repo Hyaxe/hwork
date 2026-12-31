@@ -24,7 +24,7 @@ electron/providers/ holds persistent Codex app-server, Claude stream-json, share
 
 ## Resource review
 
-Global connections are independent of projects. Links control discovery. A thread needs an explicit, unexpired grant for the requested operation. The agent tools check connection identity and access at execution time. The runtime keeps resource passwords out of browser messages. Manual SQL and terminal operations have separate controls.
+Global connections are independent of projects. Links control discovery. A thread needs an explicit, unexpired grant for the requested operation. The agent tools check connection identity and access at execution time. The runtime keeps resource passwords out of browser messages. Manual SQL and terminal operations have separate controls. A chat opened beside a server discovers that server without a project link, and still needs the grant.
 
 ## Migration and local data
 

@@ -27,7 +27,8 @@ function composer(db, live, config, profileFor) {
     if (model) db.prepare('INSERT OR REPLACE INTO thread_models VALUES(?,?,?)').run(id, provider, model)
     else db.prepare('DELETE FROM thread_models WHERE thread=? AND provider=?').run(id, provider)
   }
-  function update(p, t) {
+  /** The access of a chat beside a server says nothing about how other threads should start. */
+  function update(p, t, beside = false) {
     const next = settings(t)
     if (!Object.keys(next).some((key) => p[key] !== undefined)) return next
     if (p.provider !== undefined && p.provider !== next.provider) {
@@ -37,7 +38,9 @@ function composer(db, live, config, profileFor) {
     }
     for (const key of Object.keys(next)) if (p[key] !== undefined) next[key] = p[key]
     configure(t?.id, next)
-    db.prepare("INSERT OR REPLACE INTO settings VALUES('composer',?)").run(JSON.stringify(next))
+    db.prepare("INSERT OR REPLACE INTO settings VALUES('composer',?)").run(
+      JSON.stringify(beside ? { ...next, access: preference().access ?? 'ask' } : next)
+    )
     if (t) live.push({ event: 'thread', id: t.id })
     return next
   }

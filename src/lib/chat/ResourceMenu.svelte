@@ -38,5 +38,10 @@
       ><span class="hidden @max-[420px]:inline">Access</span>{/each}
     {#if granted.length > 3}+{granted.length - 3}{/if}
   </Popover.Trigger>
-  <Popover.Content align="end" side="top" class="w-96 p-0"><ResourceAccess /></Popover.Content>
+  <Popover.Content
+    align="end"
+    side="top"
+    class="flex max-h-[min(34rem,var(--bits-popover-content-available-height))] w-96 flex-col p-0"
+    ><ResourceAccess /></Popover.Content
+  >
 </Popover.Root>

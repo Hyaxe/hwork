@@ -16,7 +16,8 @@ export type Server = {
   fingerprint: string | null
   connected: boolean
   sessionId: string | null
-  terminals: { id: string }[]
+  /** `chat` is the thread that types in it. */
+  terminals: { id: string; chat?: string }[]
   tunnels: Forward[]
   forwards: Forward[]
 }

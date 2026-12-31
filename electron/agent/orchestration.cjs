@@ -80,6 +80,9 @@ const planTools = [
 ]
 const instructions =
   'hwork runs this chat. When the user asks for subagents, another model or parallel work, use delegate_task from this server: it reaches every installed provider and the user can follow each subagent. Prefer it to your built-in subagents whenever a model of another provider is named. After delegating, continue with other work or end your turn: the reports arrive as a message. Servers and databases are available through list_resources.'
+/** Told to every model, since a terminal would not show any of this. */
+const embeds =
+  'You run inside hwork. You can embed images, video and audio in replies using Markdown image syntax with absolute file paths, as in ![Result](C:/work/result.png).'
 const known = (name) => Object.hasOwn(definitions, name)
 function validate(name, args) {
   const { properties, required } = tools.find((tool) => tool.name === name).inputSchema
@@ -94,4 +97,4 @@ function validate(name, args) {
       throw Error(key + ' must be one of ' + rule.enum.join(', ') + '.')
   }
 }
-module.exports = { tools, planTools, instructions, known, validate }
+module.exports = { tools, planTools, instructions, embeds, known, validate }

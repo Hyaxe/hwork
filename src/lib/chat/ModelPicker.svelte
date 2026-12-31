@@ -7,14 +7,16 @@
   import { fade, slide } from '$lib/ui/motion'
   import { preferences } from '$lib/settings/preferences.svelte'
   import { app } from '$lib/app/app.svelte'
+  import { useChat } from './context'
   import { modelName, providerMarks, providerNames } from '$lib/app/format'
   import type { Model } from '$lib/app/types'
 
+  const chat = useChat()
   let open = $state(false)
   let query = $state('')
   let index = $state(0)
   let side = $state(0)
-  const settings = $derived(app.thread!.settings)
+  const settings = $derived(chat.thread!.settings)
   const provider = $derived(app.providers.find((p) => p.index === settings.provider))
   const model = $derived(provider?.models.find((m) => m.id === (settings.model || provider?.default)))
   const label = $derived(
@@ -37,9 +39,9 @@
   })
   function choose(provider: number, model: Model) {
     const effort = model.efforts.includes(settings.effort) ? settings.effort : (model.effort ?? '')
-    void app.configure({ provider, model: model.id, effort })
+    void chat.configure({ provider, model: model.id, effort })
     open = false
-    document.querySelector<HTMLElement>('[data-composer]')?.focus()
+    chat.focus()
   }
   export function show() {
     open = true
