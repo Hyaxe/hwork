@@ -1,20 +1,19 @@
 import type { ITheme } from '@xterm/xterm'
 
-const hue = (token: string, value: number) => `oklch(from var(${token}) l c ${value})`
-const bright = (color: string) => `oklch(from ${color} calc(l + 0.08) c h)`
+const bright = (color: string) => `oklch(from ${color} calc(l + 0.06) c h)`
 const base = {
   background: 'var(--well)',
-  foreground: 'var(--foreground)',
-  cursor: 'var(--foreground)',
+  foreground: 'var(--term-text)',
+  cursor: 'var(--term-text)',
   cursorAccent: 'var(--well)',
   black: 'oklch(from var(--faint) 0.36 c h)',
-  red: 'var(--destructive)',
-  green: 'var(--positive)',
-  yellow: 'var(--waiting)',
-  blue: 'var(--working)',
-  magenta: hue('--working', 318),
-  cyan: hue('--positive', 205),
-  white: 'var(--secondary-foreground)',
+  red: 'var(--term-red)',
+  green: 'var(--term-green)',
+  yellow: 'var(--term-yellow)',
+  blue: 'var(--term-blue)',
+  magenta: 'var(--term-magenta)',
+  cyan: 'var(--term-cyan)',
+  white: 'var(--term-text)',
   brightBlack: 'var(--faint)',
   brightWhite: 'var(--foreground)'
 }

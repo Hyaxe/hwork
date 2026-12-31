@@ -20,4 +20,6 @@ The service checks registration and directory identity on requests. It loads nod
 
 ## Colours
 
+The palette is the `--term-*` tokens in `src/app.css`: the hues of the app with about half of their chroma, and text a step below white. Excerpts of a terminal in a chat use the same ones. Programs that send exact RGB colours keep them.
+
 Project terminals and SSH shells colour output that arrives in the default colour: links, addresses, dates, amounts and words such as error, warning and enabled (`src/lib/terminal/tint.ts`). Only the display changes. Text that already has a colour and full-screen programs are left alone, and copied text is the original. **Colour plain output** in the context menu turns it off for new output.

@@ -25,7 +25,7 @@
   const looks = {
     terminal: { icon: Terminal, label: 'Terminal', tone: 'text-positive' },
     code: { icon: Braces, label: 'Code', tone: 'text-working' },
-    query: { icon: Query, label: 'Query', tone: 'text-(--tone-number)' },
+    query: { icon: Query, label: 'Query', tone: 'text-(--term-magenta)' },
     data: { icon: Table, label: 'Data', tone: 'text-waiting' },
     error: { icon: Alert, label: 'Error', tone: 'text-destructive' }
   }

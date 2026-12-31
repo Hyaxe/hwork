@@ -40,9 +40,14 @@
   --draft: oklch(0.76 0.11 305);
   --destructive: oklch(0.7 0.17 22);
 
-  /* The two terminal hues that have no meaning of their own. */
-  --tone-info: oklch(from var(--positive) l c 205);
-  --tone-number: oklch(from var(--working) l c 318);
+  /* Terminal colours: the same hues with little chroma, because they fill the screen for hours. */
+  --term-text: oklch(0.85 0.006 266);
+  --term-red: oklch(0.7 0.095 22);
+  --term-green: oklch(0.76 0.07 158);
+  --term-yellow: oklch(0.79 0.07 78);
+  --term-blue: oklch(0.73 0.075 255);
+  --term-magenta: oklch(0.75 0.06 318);
+  --term-cyan: oklch(0.77 0.055 205);
 
   /* Table cells, coloured by what they hold. */
   --value-number: oklch(0.74 0.12 262);

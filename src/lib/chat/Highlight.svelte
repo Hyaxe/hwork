@@ -21,12 +21,12 @@
   } = $props()
 
   const tones: Record<Tone, string> = {
-    bad: 'text-destructive',
-    warn: 'text-waiting',
-    good: 'text-positive',
-    info: 'text-(--tone-info)',
-    number: 'text-(--tone-number)',
-    link: 'text-working underline underline-offset-2'
+    bad: 'text-(--term-red)',
+    warn: 'text-(--term-yellow)',
+    good: 'text-(--term-green)',
+    info: 'text-(--term-cyan)',
+    number: 'text-(--term-magenta)',
+    link: 'text-(--term-blue) underline underline-offset-2'
   }
   const name = $derived(terminal ? '' : lang || (live ? '' : (guess(code) ?? '')))
   const coloured = $derived.by(() => {
