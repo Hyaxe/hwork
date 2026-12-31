@@ -123,6 +123,11 @@ test('a link to a file opens it at its line, and one outside the project says so
     await reply.getByRole('link', { name: 'Outside' }).click()
     await page.getByText('That file is outside this project.').waitFor()
 
+    assert.equal(await page.getByText('From before the last edit').count(), 0)
+    await page.locator('[data-composer]').first().fill('Change it after the tests')
+    await page.locator('[aria-label="Send message"]').click()
+    await page.getByText(/^From before the last edit: npm test/).waitFor()
+
     await page.locator('[aria-label="Thread actions"]').click()
     await page.getByRole('menuitem', { name: 'View instructions' }).click()
     await page.getByRole('dialog').getByText('You run inside hwork').waitFor()

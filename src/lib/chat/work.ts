@@ -171,6 +171,33 @@ function describeTool(item: ItemOf<'tool'>) {
   }
 }
 
+const runner =
+  /(?<=^|[\s;&|"'(])(?:(?:npm|pnpm|yarn|bun|deno|cargo|go|dotnet|make|mvn|gradle|(?:\.\/)?gradlew|composer|flutter|swift|mix|rake)\s+(?:run\s+)?(?:t|(?:[\w-]+:)*(?:tests?|check|lint|build|vet|clippy|verify|typecheck|e2e|smoke)(?::[\w-]+)*)|node\s+(?:--[\w=-]+\s+)*--test|tsc|svelte-check|pytest|vitest|jest|eslint|mypy|ruff|phpunit|rspec)(?=$|[\s;&|"')])/gi
+const prose = /\.(?:md|mdx|txt|rst)$/i
+/**
+ * Checks and pictures of a turn whose last run is older than its last edit, by the times that hwork
+ * recorded. An edit that a shell command makes is not seen, and one of only prose does not count.
+ */
+export function outdated(items: Item[]): string[] {
+  const edited = Math.max(
+    0,
+    ...items.map((i) =>
+      i.kind === 'edit' && i.status === 'done' && !i.files.every((f) => prose.test(f.path))
+        ? (i.finished ?? 0)
+        : 0
+    )
+  )
+  const last = new Map<string, number>()
+  for (const item of items) {
+    if (item.kind === 'command' && ['done', 'failed'].includes(item.status))
+      for (const [check] of item.command.matchAll(runner))
+        last.set(check.replace(/\s+/g, ' '), item.started ?? 0)
+    if (item.kind === 'tool' && item.status === 'done' && /(^|_)capture_page$/.test(item.name))
+      last.set('the picture of ' + describeTool(item).subject, item.started ?? 0)
+  }
+  return [...last].filter(([, started]) => started < edited).map(([name]) => name)
+}
+
 /** Accepts the runtime's result shape as an object or as JSON text. */
 export function tableOf(
   output: unknown

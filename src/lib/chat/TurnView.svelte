@@ -11,7 +11,7 @@
   import { compact, duration, modelName, providerMarks, providerNames } from '$lib/app/format'
   import type { Turn } from '$lib/app/types'
   import { useChat } from './context'
-  import { blocks } from './work'
+  import { blocks, outdated } from './work'
   import { viewer } from './viewer.svelte'
   import Markdown from './Markdown.svelte'
   import WorkLog from './WorkLog.svelte'
@@ -30,6 +30,7 @@
   let expanded = $state(false)
   const live = $derived(!turn.finished)
   const view = $derived(blocks(turn.items))
+  const old = $derived(live ? [] : outdated(turn.items))
   const hasText = $derived(turn.items.some((i) => i.kind === 'text' && i.text))
   const waiting = $derived(live && !turn.items.some((i) => i.status === 'running'))
   const answer = $derived(
@@ -162,6 +163,10 @@
     {#if !hasText && turn.text && !live}<div class="my-4"><Markdown text={turn.text} /></div>{/if}
     {#if waiting}<p in:fade={{ delay: 120 }} class="my-3 text-sm">
         <span class="shimmer">Working</span>
+      </p>{/if}
+
+    {#if old.length}<p in:fade class="my-2 text-sm [overflow-wrap:anywhere] text-faint">
+        From before the last edit: {old.join(', ')}
       </p>{/if}
 
     {#if turn.error || turn.step === 'Failed'}

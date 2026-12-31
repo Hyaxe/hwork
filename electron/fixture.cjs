@@ -329,6 +329,8 @@ function start(o, sink) {
     }
     item('command', { ...fields, exitCode: fail ? 1 : 0 }, fail ? 'failed' : 'done')
     if (fail) return sink({ event: 'complete', step: 'Failed', error: 'Retry limit assertion failed.' })
+    if (o.access !== 'plan' && /after the tests/i.test(topic))
+      item('edit', { files: demo.files }, 'done', 'late-edit')
     plan(3)
     const summary =
       prompt === 'Synthetic test'
