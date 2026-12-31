@@ -50,7 +50,7 @@ The interface uses Geist and code uses JetBrains Mono, both bundled. A profile t
 
 ## Continuing a chat
 
-[Handing a chat over](providers.md#working-with-a-turn) to another access mode, model, provider or fork was tested with synthetic providers that record what they receive. How well a signed-in model goes on from that record has not been measured. The installed Codex 0.154.0, Claude 2.1.358 and OpenCode 2.6.7 kept their session from Plan to Auto edit with another model and back, with a disposable home and a model on loopback. Other versions and providers have not been checked. On Windows, Codex turns Auto edit into read-only access unless its own configuration sets a Windows sandbox.
+[Handing a chat over](providers.md#working-with-a-turn) to another access mode, model, provider or fork was tested with synthetic providers that record what they receive. A first [eval](evals.md) with signed-in Claude and Codex, one sample per case, carried out a plan after a change of access and of provider, which the code before could not. That is too little to compare models or products. The installed Codex 0.154.0, Claude 2.1.358 and OpenCode 2.6.7 kept their session from Plan to Auto edit with another model and back, with a disposable home and a model on loopback. Other versions and providers have not been checked. On Windows, Codex turns Auto edit into read-only access unless its own configuration sets a Windows sandbox.
 
 ## Subagents
 
