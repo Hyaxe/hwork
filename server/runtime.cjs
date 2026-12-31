@@ -204,7 +204,9 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
       push({ event: 'projects' })
     return result
   }
-  let seeded
+  let seeded,
+    resumed = false,
+    closed = false
   const ready = (async () => {
     if (!demo) return
     if (workspace.registerProject && !fs.existsSync(path.join(root, 'Orbit Console')))
@@ -222,6 +224,11 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
     call,
     subscribe(listener) {
       listeners.add(listener)
+      // Waits for a window, so that approvals have someone to answer them.
+      if (!resumed) {
+        resumed = true
+        void ready.then(() => closed || workspace.resume?.()).catch(() => {})
+      }
       return () => {
         listeners.delete(listener)
         if (!listeners.size) interactions.close()
@@ -232,8 +239,9 @@ function createRuntime({ root, demo = false, ui: injected, origin }) {
       res.writeHead(503).end('Agent tools unavailable.')
     },
     /** Pictures, video and sound that messages point to. */
-    media: (req, res) => media.serve(req, res, workspace.folderOf),
+    media: (req, res) => media.serve(req, res, workspace.folderOf, servers.open),
     async close() {
+      closed = true
       listeners.clear()
       interactions.close()
       for (const service of [files, git, terminal, agent, workspace, servers, databases, seeded, vault])

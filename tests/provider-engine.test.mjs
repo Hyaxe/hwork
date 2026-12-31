@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createWorkspace } from '../electron/workspace.cjs'
@@ -10,13 +11,15 @@ import fixture from '../electron/fixture.cjs'
 import { relay } from '../electron/providers/relay.cjs'
 const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
-function setup(t) {
+function setup(t, { stuck, start } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'hwork-engine-'))
   const events = [],
     sessions = []
   const provider = {
     start(o, sink) {
       sessions.push(o.resume)
+      if (start) return start(o, sink)
+      if (stuck) return { send() {}, interrupt() {}, close() {}, respond() {} }
       return fixture.start({ ...o, instant: true }, sink)
     }
   }
@@ -39,8 +42,10 @@ function setup(t) {
     events,
     sessions,
     api: (...args) => workspace.invoke(...args),
-    restart() {
+    resume: () => workspace.resume(),
+    restart(between) {
       workspace.close()
+      between?.()
       workspace = open()
     }
   }
@@ -120,6 +125,86 @@ test('question, interrupt, restart and native resume', async (t) => {
   await until(api, id, (x) => !x.active)
   assert.ok(sessions[1])
   assert.equal(sessions[1], sessions[2])
+})
+test('a reply cut off by closing goes on once, in the same session', async (t) => {
+  const { api, sessions, restart, resume, root } = setup(t)
+  const id = await api('new')
+  await api('send', { id, prompt: 'approval' })
+  await until(api, id, (x) => x.requests.length)
+  const stopped = await api('new')
+  await api('send', { id: stopped, prompt: 'approval' })
+  await until(api, stopped, (x) => x.requests.length)
+  await api('stop', { id: stopped })
+  await api('draft', { id, value: 'half written' })
+  restart()
+  resume()
+  const state = await until(api, id, (x) => x.history.length === 2 && !x.active)
+  assert.equal(state.history[0].step, 'Interrupted')
+  assert.equal(state.history[0].resumed, undefined)
+  assert.equal(state.history[1].resumed, true)
+  assert.equal(state.history[1].step, 'Done')
+  assert.equal(state.draft, 'half written')
+  assert.equal(sessions.length, 3)
+  assert.ok(sessions[2])
+  assert.equal((await api('load', { id: stopped })).history.length, 1)
+  restart()
+  resume()
+  assert.equal((await api('load', { id })).history.length, 2)
+
+  // A crash leaves the turn unfinished, and a CLI that ended first leaves it failed.
+  for (const [i, sql] of [
+    "UPDATE turns SET step='command',finished=NULL WHERE id=?",
+    "UPDATE turns SET step='Failed',error='Provider connection ended.' WHERE id=?"
+  ].entries()) {
+    const newest = (await api('load', { id })).history.at(-1).id
+    restart(() => {
+      const db = new DatabaseSync(join(root, 'workspace.sqlite'))
+      db.prepare(sql).run(newest)
+      if (i) db.prepare('INSERT INTO cut_turns VALUES(?)').run(newest)
+      db.close()
+    })
+    resume()
+    const next = await until(api, id, (x) => x.history.length === 3 + i && !x.active)
+    assert.equal(next.history.at(-2).step, 'Interrupted')
+    assert.equal(next.history.at(-2).error, '')
+  }
+})
+test('a reply that keeps being cut off is left alone, and a new message wins', async (t) => {
+  const { api, restart, resume } = setup(t, { stuck: true })
+  const id = await api('new')
+  await api('send', { id, prompt: 'work' })
+  for (let i = 0; i < 8; i++) {
+    restart()
+    resume()
+  }
+  const { history } = await api('load', { id })
+  assert.equal(history.length, 6)
+  assert.equal(history.filter((x) => x.resumed).length, 5)
+  const other = await api('new')
+  await api('send', { id: other, prompt: 'work' })
+  restart()
+  await api('send', { id: other, prompt: 'something else' })
+  resume()
+  assert.equal((await api('load', { id: other })).history.length, 2)
+})
+test('a lost CLI counts as cut off only when hwork closes right after', async (t) => {
+  let sink
+  const { api, restart, resume } = setup(t, {
+    start: (o, emit) => {
+      sink = emit
+      return { send() {}, interrupt() {}, close() {}, respond() {} }
+    }
+  })
+  const id = await api('new')
+  await api('send', { id, prompt: 'work' })
+  await until(api, id, () => sink)
+  sink({ event: 'complete', step: 'Failed', lost: true, error: 'Provider connection ended.' })
+  assert.equal((await until(api, id, (x) => !x.active)).history[0].step, 'Failed')
+  restart()
+  resume()
+  const { history } = await api('load', { id })
+  assert.equal(history[0].step, 'Interrupted')
+  assert.equal(history[1].resumed, true)
 })
 test('session relay refuses idle and stale routes, forwards the current run only', async (t) => {
   const bridge = relay({

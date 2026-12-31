@@ -59,6 +59,8 @@ export type Turn = {
   items: Item[]
   /** Set when subagent reports started this turn instead of the user. */
   reports?: { thread: string; title: string; status: string }[]
+  /** Set when hwork started this turn to finish one that closing it cut off. */
+  resumed?: boolean
 }
 
 export type Request = {

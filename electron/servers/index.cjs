@@ -9,7 +9,7 @@ const { terminal, exec } = require('./channels.cjs')
 const { stats } = require('./stats.cjs')
 const { ControlError, control, bind, typed } = require('./control.cjs')
 const { request, openTunnel, closeTunnel, port } = require('./network.cjs')
-const { invoke, listFiles, textFile, transfer, removeTree, remotePath } = require('./files.cjs')
+const { invoke, stat, listFiles, textFile, transfer, removeTree, remotePath } = require('./files.cjs')
 
 const sameHost = (a, b) => a.host === b.host && a.port === b.port && a.jumpId === b.jumpId
 const sameLogin = (a, b) =>
@@ -354,6 +354,21 @@ function createServers(root, { ui, vault, push = () => {} } = {}) {
     const session = sessions.get(id)
     if (!session?.ready || session.closed) throw new ControlError('This server is not connected.')
     return control(session, push, thread, name, args, signal)
+  }
+  /** A regular file for the interface to show, read in parts over a channel of its own. */
+  dispatch.open = async (id, target) => {
+    const session = sessions.get(id)
+    if (!session?.ready || session.closed) throw Error('Not connected.')
+    const file = remotePath(target)
+    const sftp = await request((done) => session.client.sftp(done))
+    sftp.on('error', () => sftp.destroy())
+    try {
+      const { size } = await stat(sftp, file)
+      return { size, read: (part) => sftp.createReadStream(file, part), close: () => sftp.end() }
+    } catch (error) {
+      sftp.end()
+      throw error
+    }
   }
   dispatch.forward = async (id, target, remotePort, signal) => {
     const session = await dial(find(id))

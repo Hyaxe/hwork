@@ -25,33 +25,43 @@ async function setup(t, options = {}) {
   const server = http.createServer(agent.handle).listen(0, '127.0.0.1')
   await once(server, 'listening')
   agent.setOrigin('http://127.0.0.1:' + server.address().port)
-  ws = createWorkspace(root, {
-    test: true,
-    agentEndpoint: (thread, turn) => agent.endpoint(thread, turn),
-    push() {},
-    ...options,
-    provider: {
-      start(o, sink) {
-        const id = o.resume || (o.index === 2 ? 'ses_' : '') + randomUUID()
-        return {
-          send({ prompt }) {
-            sink({ event: 'session', id })
-            const turn = {
-              o,
-              prompt,
-              done(text, step = 'Done') {
-                sink({ event: 'item', item: { id: randomUUID(), kind: 'text', text, status: 'done' } })
-                sink({ event: 'complete', step, error: step === 'Failed' ? 'Out of quota.' : '' })
+  const open = () =>
+    createWorkspace(root, {
+      test: true,
+      agentEndpoint: (thread, turn) => agent.endpoint(thread, turn),
+      push() {},
+      ...options,
+      provider: {
+        start(o, sink) {
+          const id = o.resume || (o.index === 2 ? 'ses_' : '') + randomUUID()
+          return {
+            send({ prompt }) {
+              sink({ event: 'session', id })
+              const turn = {
+                o,
+                prompt,
+                done(text, step = 'Done') {
+                  sink({
+                    event: 'item',
+                    item: { id: randomUUID(), kind: 'text', text, status: 'done' }
+                  })
+                  sink({ event: 'complete', step, error: step === 'Failed' ? 'Out of quota.' : '' })
+                }
               }
-            }
-            turns.push(turn)
-          },
-          interrupt() {},
-          close() {}
+              turns.push(turn)
+            },
+            interrupt() {},
+            close() {}
+          }
         }
       }
-    }
-  })
+    })
+  ws = open()
+  const reopen = () => {
+    ws.close()
+    ws = open()
+    ws.resume()
+  }
   t.after(() => {
     agent.close()
     ws.close()
@@ -90,7 +100,7 @@ async function setup(t, options = {}) {
     await ws.invoke('send', { id, prompt })
     return { id, turn: await until(() => turns[at]) }
   }
-  return { ws, turns, until, rpc, call, begin, load: (id) => ws.invoke('load', { id }) }
+  return { ws, reopen, turns, until, rpc, call, begin, load: (id) => ws.invoke('load', { id }) }
 }
 
 test('a chat puts another model to work and receives its report once', async (t) => {
@@ -257,4 +267,25 @@ test('a planning chat can delegate reading but not reach other chats', async (t)
   assert.equal(await send('delegate_task'), 200)
   assert.equal(await send('send_to_chat'), 403)
   assert.equal(await send('create_chat'), 403)
+})
+
+test('a subagent cut off by closing goes on and still reports', async (t) => {
+  const { reopen, turns, until, call, begin, load } = await setup(t)
+  const { id, turn } = await begin()
+  const { task } = await call(turn, 'delegate_task', { task: 'Review the parser' })
+  await until(() => turns.length === 2)
+  turn.done('Waiting for the review.')
+  await until(async () => !(await load(id)).active)
+  reopen()
+  const again = await until(() => turns[2])
+  assert.equal(again.o.thread, task)
+  assert.equal(again.o.resume !== undefined, true)
+  assert.match(
+    again.prompt,
+    /You are a subagent[^]*Review the parser[^]*Continue where you left off\.$/
+  )
+  again.done('The parser is fine.')
+  const report = await until(() => turns[3])
+  assert.equal(report.o.thread, id)
+  assert.match(report.prompt, /The parser is fine\./)
 })

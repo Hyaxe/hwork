@@ -66,7 +66,7 @@ const sftp: [RegExp, string][] = [
   [/no such file/i, 'It no longer exists on the server.'],
   [/not connected|disconnected/i, 'The server is not connected.'],
   [/^failure$/i, 'The server refused. The name may already be taken.'],
-  [/binary files/i, 'This is not a text file. Download it instead.']
+  [/binary files/i, 'This is not a text, image, video or audio file. Download it instead.']
 ]
 export function explainFile(error: unknown) {
   const text = error instanceof Error ? error.message : String(error)

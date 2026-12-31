@@ -16,12 +16,25 @@ const serverPreface = (id) =>
   'This chat sits beside the terminal of one remote server in hwork. Its resource ID is ' +
   id +
   '. Work on it with the hwork tools: terminal_run types a command in a terminal the user is watching and returns what it prints, terminal_read shows that screen and terminal_input answers a program or presses a key. Your own shell and files are on the computer of the user, not on the server. The user can decline a command: then explain what to run instead. Never ask for a password in the chat, the user types it in the terminal.\n\n'
+const resumePrompt = 'Continue where you left off.'
+const resumePreface = (request) =>
+  'hwork closed while you were working, and it is open again. Processes you had started may be gone, and a command that was running may have finished only in part. Check the current state before you repeat anything, then finish the work. The request you were working on:\n\n' +
+  request +
+  '\n\n'
+/** A reply that hwork cuts off this many times in a row is left for the user to continue. */
+const maxResumes = 5
 function createWorkspace(root, host) {
   const db = new DatabaseSync(path.join(root, 'workspace.sqlite'))
   db.exec(
     'PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS projects(folder TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS threads(id TEXT PRIMARY KEY, folder TEXT, title TEXT, provider INTEGER, draft TEXT, updated INTEGER, archived INTEGER DEFAULT 0); CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY, thread TEXT, task INTEGER, provider INTEGER, prompt TEXT, text TEXT, step TEXT, tokens INTEGER, error TEXT, started INTEGER, finished INTEGER); CREATE INDEX IF NOT EXISTS history ON turns(thread,started); CREATE TABLE IF NOT EXISTS linked(folder TEXT,key TEXT,PRIMARY KEY(folder,key)); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);'
   )
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS cut_turns(id TEXT PRIMARY KEY); INSERT OR IGNORE INTO cut_turns SELECT id FROM turns WHERE finished IS NULL AND task=0;'
+  )
   db.prepare("UPDATE turns SET step='Interrupted',finished=? WHERE finished IS NULL").run(Date.now())
+  db.exec("UPDATE turns SET step='Interrupted',error='' WHERE id IN (SELECT id FROM cut_turns)")
+  const markCut = db.prepare('INSERT OR IGNORE INTO cut_turns VALUES(?)')
+  const clearCut = db.prepare('DELETE FROM cut_turns WHERE id=?')
   db.exec(
     'CREATE TABLE IF NOT EXISTS events(turn TEXT, step TEXT, at INTEGER); CREATE INDEX IF NOT EXISTS steps ON events(turn,at)'
   )
@@ -451,6 +464,7 @@ function createWorkspace(root, host) {
     if (p.isolated === true || session) db.prepare('INSERT INTO private_turns VALUES(?)').run(id)
     if (profile.profileId)
       db.prepare('INSERT INTO turn_profiles VALUES(?,?)').run(id, profile.profileId)
+    if (p.resumed) db.prepare('INSERT INTO resumed_turns VALUES(?)').run(id)
     runs.set(id, r)
     const stream = (r.stream = live.begin(id, r, profile.model, effort, legacy ? [] : images))
     function finish(result) {
@@ -469,6 +483,11 @@ function createWorkspace(root, host) {
         Date.now(),
         id
       )
+      // Windows can end the CLI moments before hwork itself. If hwork stays open, it was a real failure.
+      if (result.lost && !task) {
+        markCut.run(id)
+        setTimeout(() => closed || clearCut.run(id), 5000).unref()
+      }
       analytics.record(id, profile.model, r.process?.metrics?.())
       stream.report()
       push({ event: 'threads' })
@@ -568,6 +587,42 @@ function createWorkspace(root, host) {
       finish({ ...r.state, step: 'Failed', error: 'Could not launch provider.' })
     }
     return id
+  }
+  /** Goes on with the replies that closing hwork cut off. Each one is tried once per start. */
+  function resume() {
+    if (closed || legacy) return
+    const cut = db
+      .prepare('SELECT t.* FROM cut_turns c JOIN turns t ON t.id=c.id ORDER BY t.rowid')
+      .all()
+    const recent = db.prepare(
+      'SELECT v.id,v.prompt,r.id AS resumed FROM turns v LEFT JOIN resumed_turns r ON r.id=v.id WHERE v.thread=? AND v.task=0 ORDER BY v.rowid DESC LIMIT ?'
+    )
+    for (const turn of cut) {
+      clearCut.run(turn.id)
+      const t = thread(turn.thread)
+      const latest = recent.all(t.id, maxResumes)
+      if (t.archived || t.provider !== turn.provider || latest[0]?.id !== turn.id) continue
+      const request = latest.find((x) => !x.resumed)
+      if (!request) continue
+      try {
+        // Images are already in the session once the provider answered anything.
+        const images = live.items(turn.id).length ? [] : live.details(turn.id).attachments
+        send(
+          t,
+          {
+            prompt: resumePrompt,
+            provider: t.provider,
+            queued: true,
+            resumed: true,
+            preface: orchestrator.resumed(t.id) + resumePreface(request.prompt)
+          },
+          images
+        )
+        push({ event: 'thread', id: t.id })
+      } catch {
+        // The turn stays interrupted and says how to continue.
+      }
+    }
   }
   async function read(t, p) {
     const { kind, id } = p
@@ -843,6 +898,7 @@ function createWorkspace(root, host) {
       }
     },
     ask: live.ask,
+    resume,
     orchestrator,
     serverOf,
     catalog: (p = {}) => invoke('catalog', p),
@@ -866,6 +922,7 @@ function createWorkspace(root, host) {
           Date.now(),
           id
         )
+        if (!r.task) markCut.run(id)
         clearTimeout(r.timer)
         analytics.record(id, '', r.process?.metrics?.())
         r.process?.cancel()

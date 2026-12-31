@@ -377,6 +377,12 @@ function createOrchestrator(db, workspace) {
     reports: (turn) =>
       JSON.parse(db.prepare('SELECT tasks FROM report_turns WHERE turn=?').get(turn)?.tasks || 'null'),
     owner: (id) => ownerOf.get(id)?.owner,
+    /** A subagent that goes on after a restart owes its report again. */
+    resumed(id) {
+      if (!ownerOf.get(id)) return ''
+      mark.run(0, id)
+      return preface
+    },
     children: (id) => owned.all(id).map((row) => row.thread),
     folders: () =>
       db

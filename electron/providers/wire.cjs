@@ -47,6 +47,7 @@ function wire(o, args, sink, receive, extra = {}, pi = false) {
     sink({
       event: 'complete',
       step: 'Failed',
+      lost: !auth,
       error: auth
         ? 'Sign in with ' + definition.login + '.'
         : complaint || 'Provider connection ended. Check the CLI version and configuration.'

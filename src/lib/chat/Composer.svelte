@@ -594,7 +594,7 @@
       {#if efforts.length}
         <DropdownMenu.Root bind:open={effortMenu.open}>
           <DropdownMenu.Trigger
-            class="flex h-7 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @max-[360px]:hidden"
+            class="flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @max-[360px]:px-1.5"
             aria-label="Reasoning effort"
             title="Reasoning effort ({preferences.keys('effort')})"
           >
@@ -645,7 +645,7 @@
           </DropdownMenu.Content>
         </DropdownMenu.Root>{/if}
 
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex shrink-0 items-center gap-1.5">
         {#if context !== null}
           <Tip
             text="{context}% of context used ({compact(thread.context!.used)} of {compact(

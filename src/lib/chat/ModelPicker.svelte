@@ -64,7 +64,7 @@
   >
     <img src={providerMarks[settings.provider]} alt="" class="size-4 shrink-0 object-contain" />
     <span class="truncate">{label}</span>
-    <Chevron class="size-3.5 text-faint" />
+    <Chevron class="size-3.5 shrink-0 text-faint" />
   </Popover.Trigger>
   <Popover.Content
     align="start"

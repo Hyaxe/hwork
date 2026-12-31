@@ -6,6 +6,8 @@
   import Message from '@lucide/svelte/icons/message-square-plus'
   import Reload from '@lucide/svelte/icons/rotate-cw'
   import { app } from '$lib/app/app.svelte'
+  import { typeOf } from '$lib/chat/media'
+  import { viewer } from '$lib/chat/viewer.svelte'
   import { attachToChat } from '$lib/chat/attach'
   import { Button, Empty, Spinner, Tip } from '$lib/ui'
   import { fade } from '$lib/ui/motion'
@@ -18,13 +20,20 @@
   let { tab }: { tab: FileTab } = $props()
   const file = $derived(servers.document(tab))
   const server = $derived(servers.find(tab.server))
+  /** Shown instead of edited. An SVG stays text, which is how people work on it here. */
+  const media = $derived(/\.svg$/i.test(file.path) ? undefined : typeOf(file.path))
+  let shown = $state<'loading' | 'ready' | 'failed'>('loading')
+  let stamp = $state(Date.now())
+  const url = $derived(
+    '/media?' + new URLSearchParams({ server: file.server, path: file.path, v: String(stamp) })
+  )
   let view: EditorView | undefined
   let selected = $state(false)
   /** Changes when the text came from the server, so the editor starts over. */
   let version = $state(0)
 
   $effect(() => {
-    if (server?.connected && !file.loaded && !file.error) untrack(() => void file.load())
+    if (!media && server?.connected && !file.loaded && !file.error) untrack(() => void file.load())
   })
   function editor(host: HTMLElement) {
     void version
@@ -48,7 +57,12 @@
       opened.destroy()
     }
   }
+  function refresh() {
+    shown = 'loading'
+    stamp = Date.now()
+  }
   async function reload() {
+    if (media) return refresh()
     if (
       file.dirty &&
       !(await servers.asker.ask({
@@ -95,19 +109,20 @@
     </span>
     <span class="ml-2 hidden shrink-0 text-xs text-secondary-foreground @lg:inline">{server?.name}</span
     >
-    <EnvTag environment={server?.environment ?? 'none'} class="ml-1 mr-auto" />
-    <Tip text={selected ? 'Send selection to chat' : 'Send to chat'}
-      >{#snippet children({ props })}<Button
-          {...props}
-          variant="ghost"
-          size="sm"
-          disabled={!file.loaded}
-          onclick={share}
-          ><Message /><span class="sr-only @lg:not-sr-only"
-            >{selected ? 'Send selection to chat' : 'Send to chat'}</span
-          ></Button
-        >{/snippet}</Tip
-    >
+    <EnvTag environment={server?.environment ?? 'none'} class="ml-1" />
+    <span class="grow"></span>
+    {#if !media}<Tip text={selected ? 'Send selection to chat' : 'Send to chat'}
+        >{#snippet children({ props })}<Button
+            {...props}
+            variant="ghost"
+            size="sm"
+            disabled={!file.loaded}
+            onclick={share}
+            ><Message /><span class="sr-only @lg:not-sr-only"
+              >{selected ? 'Send selection to chat' : 'Send to chat'}</span
+            ></Button
+          >{/snippet}</Tip
+      >{/if}
     <Tip text="Download"
       >{#snippet children({ props })}<Button
           {...props}
@@ -127,7 +142,7 @@
           onclick={reload}><Reload /></Button
         >{/snippet}</Tip
     >
-    {#if !file.locked}
+    {#if !media && !file.locked}
       <Tip text="Save" keys="Ctrl S"
         >{#snippet children({ props })}<Button
             {...props}
@@ -148,7 +163,69 @@
       <Lock class="size-3.5" />{file.locked}
     </p>
   {/if}
-  {#if file.loaded}
+  {#if media && shown === 'failed'}
+    <Empty
+      title="Could not show this file"
+      text="It may be gone, damaged, larger than 50 MB or in a format this window cannot show."
+    >
+      <Button disabled={!server?.connected} onclick={refresh}>Try again</Button>
+      <Button variant="outline" disabled={!server?.connected} onclick={download}
+        >Download instead</Button
+      >
+    </Empty>
+  {:else if media && (server?.connected || shown === 'ready')}
+    <div
+      class="relative grid min-h-0 grow grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center p-4"
+    >
+      {#if shown === 'loading'}<div
+          in:fade={{ delay: 200 }}
+          class="pointer-events-none absolute inset-0 grid place-items-center"
+        >
+          <Spinner class="size-5" />
+        </div>{/if}
+      {#if media === 'image'}
+        <button
+          class={[
+            'grid size-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            shown === 'ready' ? 'cursor-zoom-in' : 'opacity-0'
+          ]}
+          aria-label="Preview {basename(file.path)}"
+          disabled={shown !== 'ready'}
+          onclick={() => viewer.show([{ href: file.path, alt: basename(file.path), url }], 0)}
+        >
+          <img
+            src={url}
+            alt={basename(file.path)}
+            draggable="false"
+            class="max-h-full max-w-full rounded-lg object-contain"
+            onload={() => (shown = 'ready')}
+            onerror={() => (shown = 'failed')}
+          />
+        </button>
+      {:else if media === 'video'}
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <video
+          src={url}
+          controls
+          preload="metadata"
+          aria-label={basename(file.path)}
+          class="max-h-full max-w-full rounded-lg"
+          onloadedmetadata={() => (shown = 'ready')}
+          onerror={() => (shown = 'failed')}
+        ></video>
+      {:else}
+        <audio
+          src={url}
+          controls
+          preload="metadata"
+          aria-label={basename(file.path)}
+          class="w-96 max-w-full"
+          onloadedmetadata={() => (shown = 'ready')}
+          onerror={() => (shown = 'failed')}
+        ></audio>
+      {/if}
+    </div>
+  {:else if file.loaded}
     {#if !server?.connected}
       <div
         transition:fade

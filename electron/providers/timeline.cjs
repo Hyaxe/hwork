@@ -4,6 +4,7 @@ function timeline(db, host, runs) {
  CREATE TABLE IF NOT EXISTS turn_info(turn TEXT PRIMARY KEY,model TEXT,effort TEXT,attachments TEXT,context TEXT);
  CREATE TABLE IF NOT EXISTS chat_state(thread TEXT PRIMARY KEY,effort TEXT DEFAULT '',access TEXT DEFAULT 'ask',settled INTEGER DEFAULT 0,unread INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS chat_queue(id TEXT PRIMARY KEY,thread TEXT,data TEXT);
+ CREATE TABLE IF NOT EXISTS resumed_turns(id TEXT PRIMARY KEY);
  CREATE INDEX IF NOT EXISTS queued_thread ON chat_queue(thread);
  UPDATE turn_items SET data=json_set(data,'$.status','failed','$.finished',(SELECT finished FROM turns WHERE id=turn)) WHERE json_extract(data,'$.status')='running' AND turn IN (SELECT id FROM turns WHERE step='Interrupted');`)
   const push = (e) => host.push?.(e)
@@ -69,12 +70,14 @@ function timeline(db, host, runs) {
   }
   const lookup = db.prepare('SELECT model,effort,attachments FROM turn_info WHERE turn=?')
   const usage = db.prepare('SELECT model,input,output,cacheRead FROM usage_details WHERE turn=?')
+  const resumed = db.prepare('SELECT 1 FROM resumed_turns WHERE id=?')
   function details(turn) {
     const row = lookup.get(turn),
       u = usage.get(turn)
     return {
       model: u?.model || row?.model || '',
       effort: row?.effort || '',
+      ...(resumed.get(turn) && { resumed: true }),
       attachments: JSON.parse(row?.attachments || '[]'),
       usage: { input: u?.input || 0, output: u?.output || 0, cacheRead: u?.cacheRead || 0 }
     }

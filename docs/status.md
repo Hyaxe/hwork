@@ -6,8 +6,8 @@ The default launch uses the Electron workspace. The earlier .NET application and
 
 Use Node 22.23 or newer on Windows and install dependencies with npm ci. Run each command to completion before starting the next. Set HWORK_TEST_CODEX_LOCAL=1 for the isolated [Codex driver check](providers.md) and HWORK_TEST_GIT_HTTPS=1 to include the local HTTPS test when Git and OpenSSL are available. Keep emulators, VMs and live accounts out of these checks.
 
-1. npm test uses a single test worker. The last run used three partitions and passed 227 tests with two opt-in checks skipped. Coverage includes provider sessions with streaming, approvals, steering, queues and images, secret redaction across split output, thread drafts, the local HTTP and WebSocket transport, local Git operations and worktrees, file editing, Windows ConPTY, SSH host-key pinning, SFTP, tunnels, SQLite, resource grants with expiry and revocation, scheduling, usage, archive recovery and synthetic H3 import.
-2. npm run check reported 0 errors and 63 warnings, mostly const-tag deprecations.
+1. npm test uses a single test worker. The last run used three partitions and passed 242 tests with two opt-in checks skipped. Coverage includes provider sessions with streaming, approvals, steering, queues and images, secret redaction across split output, thread drafts, the local HTTP and WebSocket transport, local Git operations and worktrees, file editing, Windows ConPTY, SSH host-key pinning, SFTP, tunnels, SQLite, resource grants with expiry and revocation, scheduling, usage, archive recovery and synthetic H3 import.
+2. npm run check reported 0 errors and 67 warnings, mostly const-tag deprecations.
 3. npm run build produced the static app. The generated SvelteKit root emits const-tag deprecation warnings.
 4. npm run smoke starts a hidden Electron window with a disposable seeded demo. It sends a prompt, checks the scripted reply, switches to Servers and Databases and returns to Threads. Renderer console errors fail the run. The capture is artifacts/live-runtime.png.
 
@@ -64,6 +64,10 @@ Cards for attached text, code colours in messages, the login text of later shell
 
 Pictures, the large view, a missing file and audio playback were exercised in headless Edge with synthetic files, and path rules, ranges and origin checks with unit tests. No signed-in model has produced one yet, and the Codex image generation item follows the schema printed by the installed CLI without a live run.
 
+The bar of the large view, its zoom, dragging, thumbnails, copying and Escape were exercised in headless Chrome or Edge, and its place beside the window buttons was measured in a hidden Electron window.
+
+Pictures on a server were opened in headless Chrome or Edge over loopback SSH. Remote video and audio were not played.
+
 ## Server stats
 
 The live stats strip was exercised in headless Edge or Chrome with the demo, whose numbers are simulated, and with unit tests over loopback SSH. The sampling script itself ran under dash and bash on Windows, not on a real Linux server or BusyBox.
@@ -91,6 +95,10 @@ Limits and model-written titles have synthetic CLI coverage. The installed Codex
 ## Usage
 
 The Usage screen offers what H3 Code does, drawn in its own dot style: limits with a forecast, plan and saved resets, cost and tokens per provider, type, speed, model, day and project, model details, and prices. It was driven in the browser demo with 70 days of synthetic session files, including filters, prices, model mapping and a simulated reset. Unit tests cover both session formats, compressed files, resumed and forked sessions, and interrupted reads. A synthetic 420 MB took about one second to read. Real session folders have not been read in tests, and no real reset has been used. Prices are a list bundled with the release and can be out of date.
+
+## Replies cut off by closing
+
+Going on with a reply after closing, after a crash and after the CLI ended first was tested with synthetic providers, including subagents. Closing and reopening the runtime was also driven in headless Edge with the demo. No signed-in CLI has resumed one yet.
 
 ## Boundaries
 

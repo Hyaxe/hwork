@@ -90,17 +90,37 @@ function slice(header, size) {
   return start <= end ? { start, end } : null
 }
 
-/** Answers GET /media?thread=&path= for the interface of this profile only. */
-async function serve(req, res, folderOf) {
+/** The same for a file on a connected server. `open` checks the path and holds an SFTP channel until `close`. */
+async function findRemote(server, file, open) {
+  check(server && typeof file === 'string')
+  const type = types[path.posix.extname(file).toLowerCase()]
+  check(type)
+  const remote = await open(server, file)
+  if (remote.size > 0 && (!type.startsWith('image/') || remote.size <= maxImage))
+    return { ...remote, type }
+  remote.close()
+  check(false)
+}
+
+/**
+ * Answers GET /media?thread=&path= and GET /media?server=&path= for the interface of this profile only.
+ */
+async function serve(req, res, folderOf, openRemote) {
   const site = req.headers['sec-fetch-site']
   if (site && site !== 'same-origin') return res.writeHead(403).end()
   const query = new URL(req.url, 'http://localhost').searchParams
   let media
   try {
     const thread = query.get('thread')
-    media = await find(query.get('path'), thread ? folderOf(thread) : '')
+    media = query.has('server')
+      ? await findRemote(query.get('server'), query.get('path'), openRemote)
+      : await find(query.get('path'), thread ? folderOf(thread) : '')
   } catch {
     return res.writeHead(404).end()
+  }
+  if (media.close) {
+    if (res.destroyed) return media.close()
+    res.on('close', media.close)
   }
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
   // An SVG opened on its own is a document. This keeps it a picture.
@@ -119,7 +139,7 @@ async function serve(req, res, folderOf) {
     res.setHeader('Content-Range', `bytes ${part.start}-${part.end}/${media.size}`)
   }
   if (req.method === 'HEAD') return res.end()
-  const stream = createReadStream(media.file, part)
+  const stream = media.read ? media.read(part) : createReadStream(media.file, part)
   // Players drop the connection whenever they seek.
   res.on('close', () => stream.destroy())
   stream.on('error', () => res.destroy()).pipe(res)

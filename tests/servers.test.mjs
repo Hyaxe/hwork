@@ -5,10 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import ssh2 from 'ssh2'
 import { startDemoServer } from '../electron/demo/ssh.cjs'
 import { parseConfig } from '../electron/servers/profiles.cjs'
 import { removeTree } from '../electron/servers/files.cjs'
+import media from '../electron/media.cjs'
 import servers from '../electron/servers/index.cjs'
 
 const { Server, utils } = ssh2
@@ -406,4 +408,53 @@ test('Every shell of a connection starts with the login text', { timeout: 20000 
   assert.equal(await settled(second.id), login)
   await call('closeTerminal', { id, terminalId: second.id })
   assert.equal(await settled((await call('terminal', { id })).id), login)
+})
+
+test('pictures on a server are served in ranges, and nothing else is', async (t) => {
+  const root = workspace(t)
+  const demo = await startDemoServer()
+  const call = servers.createServers(root, { ui: { confirm: () => true } })
+  t.after(async () => {
+    call.close()
+    await demo.close()
+  })
+  const { host, port, username, password, fingerprint } = demo
+  const { id } = await call.seed(
+    { name: 'Demo', host, port, username, auth: 'password' },
+    password,
+    fingerprint
+  )
+  const http = createServer((req, res) => media.serve(req, res, () => '', call.open)).listen(
+    0,
+    '127.0.0.1'
+  )
+  await once(http, 'listening')
+  t.after(() => http.close())
+  const get = (file, headers, server = id) =>
+    fetch(
+      'http://127.0.0.1:' +
+        http.address().port +
+        '/media?' +
+        new URLSearchParams({ server, path: file }),
+      { headers }
+    )
+  assert.equal((await get('/home/orbit/a.png')).status, 404)
+  await call('connect', { id })
+  const bytes = Buffer.from(Array.from({ length: 200000 }, (_, i) => i % 251))
+  await call('upload', { id, path: '/home/orbit', name: 'a.png', data: bytes.toString('base64') })
+  const whole = await get('/home/orbit/a.png')
+  assert.equal(whole.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await whole.arrayBuffer()), bytes)
+  const part = await get('/home/orbit/a.png', { range: 'bytes=70000-70009' })
+  assert.equal(part.status, 206)
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), bytes.subarray(70000, 70010))
+  for (const file of [
+    '/home/orbit/README.txt',
+    '/home/orbit/none.png',
+    '/home/orbit/../orbit/a.png',
+    'a.png'
+  ])
+    assert.equal((await get(file)).status, 404, file)
+  assert.equal((await get('/home/orbit/a.png', {}, 'unknown')).status, 404)
+  assert.equal((await get('/home/orbit/a.png', { 'sec-fetch-site': 'cross-site' })).status, 403)
 })

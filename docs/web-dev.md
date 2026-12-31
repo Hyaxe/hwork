@@ -4,7 +4,7 @@
 
 - hwork opens as an app window in Chrome, or in Edge. In a normal tab the browser keeps keys such as Ctrl+N and Ctrl+W for itself. An app window passes them on. `--tab` opens the default browser instead.
 - The interface is built when `src`, `static`, `vendor` or the build settings are newer than `build`. The first start takes longer for that reason.
-- The runtime ends one minute after the last window closes, together with work that is still running. Reloading or reopening within that minute continues where it was.
+- The runtime ends one minute after the last window closes, together with work that is still running. Reloading or reopening within that minute continues where it was. Opened later, hwork [goes on with the replies](providers.md) it cut off.
 - The launch URL holds a key that changes with every runtime. A bookmark of the address stops working after a restart, so start hwork with the launcher.
 - `--demo --port 5234` opens a temporary workspace with synthetic data. `--no-open` prints the URL.
 

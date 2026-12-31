@@ -59,7 +59,7 @@ function pool(host) {
       done = false
     let resolve
     const finished = new Promise((r) => (resolve = r))
-    function finish(step, error = '') {
+    function finish(step, error = '', lost = false) {
       if (done) return
       done = true
       entry.emit = null
@@ -73,7 +73,7 @@ function pool(host) {
         driver?.close()
         entry.relay?.close()
       }
-      resolve({ step, error, sessionId: id, tokens: meter.total() })
+      resolve({ step, error, lost, sessionId: id, tokens: meter.total() })
     }
     entry.emit = (e) => {
       if (done) return
@@ -95,7 +95,7 @@ function pool(host) {
       } else if (e.event === 'usage' || e.event === 'limits') {
         meter.observe(e.raw || {}, e.usage)
         emit({ ...e, metrics: meter.snapshot(), tokens: meter.total() })
-      } else if (e.event === 'complete') finish(e.step || 'Done', e.error)
+      } else if (e.event === 'complete') finish(e.step || 'Done', e.error, e.lost)
       else if (!session || id) emit(e)
     }
     if (entry.id) entry.emit({ event: 'session', id: entry.id })

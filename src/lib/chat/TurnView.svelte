@@ -114,7 +114,9 @@
 {/snippet}
 
 <article in:rise class="mt-7 first:mt-0" data-turn={turn.id} aria-busy={live}>
-  {#if turn.reports}<Reports {turn} />{:else}{@render userMessage(turn.prompt, true)}{/if}
+  {#if turn.reports}<Reports {turn} />{:else if turn.resumed}
+    <p class="my-2 text-sm text-faint">hwork is open again and went on with this reply.</p>
+  {:else}{@render userMessage(turn.prompt, true)}{/if}
   <div class="min-w-0">
     {#each view as block, i (block.id)}
       <div in:rise={{ y: 4 }}>
@@ -177,7 +179,9 @@
       <p in:fade class="my-2 text-sm text-faint">
         {turn.step === 'Stopped'
           ? 'You stopped this reply.'
-          : 'hwork closed before this reply finished. Send a message to continue.'}
+          : last
+            ? 'hwork closed before this reply finished. Send a message to continue.'
+            : 'hwork closed before this reply finished.'}
       </p>
     {/if}
 

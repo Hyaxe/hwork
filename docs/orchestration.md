@@ -34,7 +34,7 @@ A chat can put other models to work. Ask for it in plain words, for example "ask
 
 Without `provider` or `model` a subagent uses those of its chat. `model` alone looks for a provider that lists it. An unlisted model needs its provider named.
 
-Table `subagents` keeps the owner, delivery state, worktree folder and branch. `report_turns` marks the turns that reports started. A subagent interrupted by closing hwork is reported after the next turn of its chat.
+Table `subagents` keeps the owner, delivery state, worktree folder and branch. `report_turns` marks the turns that reports started. A subagent cut off by closing hwork goes on when hwork opens again and then reports. One that cannot go on is reported after the next turn of its chat.
 
 ## Verification
 

@@ -20,7 +20,7 @@ A card travels inside the prompt, after the typed text, as a fenced block: ```` 
 
 A reply shows media written as a Markdown image: `![Result](C:/work/result.png)`. Claude and Codex learn this from their system instructions, other agents from the hwork tool server when they use it. PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG appear as pictures, MP4, MOV and WebM as video, MP3, M4A, WAV, OGG and FLAC as audio. Images that Codex generates appear by themselves, and opening a step in which the agent looked at a picture shows that picture.
 
-Click a picture for the large view. The arrows move through the pictures of the message, the wheel, + and - zoom, 0 fits it again and Escape closes it. Right click copies the path or link.
+Click a picture for the large view. Its bar shows the name, the size in pixels and the zoom against the real size, and copies the picture. The arrows and the strip of thumbnails move through the pictures of the message. A click switches between the whole picture and its real size, the wheel, + and - zoom, 0 fits it, 1 shows the real size and Escape closes it. Right click copies the path or link.
 
 Files are read from this computer when the message is shown, so a file that is moved or deleted leaves an "unavailable" note, and one that is overwritten shows its new content the next time. Relative paths start at the thread's folder. Pictures are limited to 50 MiB. Network paths are never opened, because Windows would send your sign-in to that host.
 

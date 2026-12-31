@@ -10,7 +10,7 @@ One local Node runtime owns all state. The browser and the Electron window are e
 
 - `server/runtime.cjs` exports `createRuntime({ root, demo, ui })` returning `{ call(module, action, payload), subscribe(listener), mount(req, res), close() }`. It never requires `electron`.
 - `server/http.cjs` serves the built UI and one WebSocket at `/ws`.
-- `GET /media?thread=&path=` returns a local picture, video or sound that a message points to, with ranges. It needs the session cookie, refuses requests from other origins, takes its type from the extension of the real file and answers 404 for anything else. `electron/media.cjs` resolves the path.
+- `GET /media?thread=&path=` returns a local picture, video or sound that a message points to, with ranges. It needs the session cookie, refuses requests from other origins, takes its type from the extension of the real file and answers 404 for anything else. `electron/media.cjs` resolves the path. `GET /media?server=&path=` returns the same kinds of file from a connected server over SFTP, regular files only.
 - Request frame `{ id, module, action, payload }`. Reply `{ id, ok, value }` or `{ id, ok: false, error, detail? }`. Push frames have `event` and no `id`.
 - Loopback only. Check Host and Origin on every request and upgrade. A launch token in the URL is exchanged for an HttpOnly SameSite=Strict cookie and removed from the address bar.
 - One runtime per profile. `runtime.json` in the profile holds pid, port and token. A second launch (browser or Electron) attaches to the live runtime and takes over a stale file.
@@ -93,7 +93,7 @@ Every item has `{ id, kind, status: 'running'|'done'|'failed'|'declined', starte
 - `{ event: 'grants', thread }` means that thread's resource access changed.
 - `{ event: 'database-session' | 'database-log', id }`, `{ event: 'database-task', task }` and `{ event: 'database-task-removed', id }` report database engine sessions and background tasks. See [databases](databases.md#engine-session).
 
-List rows add `status: 'idle'|'working'|'waiting'|'failed'`, `settled`, `unread`, `preview`, `model` and `stage`. `stage` is `blank` while a thread holds nothing, `draft` while it has text or images but no message was sent, and null afterwards. Clients leave blank threads out of the list, and the runtime deletes those older than a day when it starts. A [subagent](orchestration.md) row has `owner`, the thread it works for, and `branch` when it runs in a worktree. A turn that subagent reports started has `reports: [{ thread, title, status }]`. `stop` without `turn` stops the foreground reply of that thread.
+List rows add `status: 'idle'|'working'|'waiting'|'failed'`, `settled`, `unread`, `preview`, `model` and `stage`. `stage` is `blank` while a thread holds nothing, `draft` while it has text or images but no message was sent, and null afterwards. Clients leave blank threads out of the list, and the runtime deletes those older than a day when it starts. A [subagent](orchestration.md) row has `owner`, the thread it works for, and `branch` when it runs in a worktree. A turn that subagent reports started has `reports: [{ thread, title, status }]`. A turn that hwork started to go on with a cut-off reply has `resumed: true`. `stop` without `turn` stops the foreground reply of that thread.
 
 ## Providers
 

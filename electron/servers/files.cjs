@@ -187,4 +187,4 @@ async function transfer(sftp, directory, upload, label, ui, data, progress) {
   }
   return true
 }
-module.exports = { removeTree, invoke, remotePath, listFiles, logPath, textFile, transfer }
+module.exports = { removeTree, invoke, stat, remotePath, listFiles, logPath, textFile, transfer }

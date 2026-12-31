@@ -9,7 +9,7 @@ const kinds: [MediaType, RegExp][] = [
   ['video', /\.(?:mp4|m4v|mov|webm)$/i],
   ['audio', /\.(?:mp3|m4a|wav|ogg|flac)$/i]
 ]
-const typeOf = (path: string) => kinds.find(([, pattern]) => pattern.test(path))?.[0]
+export const typeOf = (path: string) => kinds.find(([, pattern]) => pattern.test(path))?.[0]
 /** Windows paths and paths with spaces, which plain Markdown would cut or lose backslashes from. */
 const loose =
   /^!\[([^\]\n]*)\]\(\s*<?((?!https?:|data:)[^<>\n]*?\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|mp4|m4v|mov|webm|mp3|m4a|wav|ogg|flac))>?(?:\s+"[^"\n]*")?\s*\)/i

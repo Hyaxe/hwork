@@ -94,6 +94,10 @@ A new thread enters the list with its first character or image and leaves it whe
 
 Settled threads live in a dock at the bottom of the sidebar with a scroll of its own. It takes at most half of the height, starts closed and remembers its state. A filter looks inside closed groups.
 
+The large view of a picture covers the title bar with a bar of its own. Close sits at its left end, away from the button that closes the window, and the zoom and copy buttons end before the window buttons.
+
+The prompt keeps the model and the reasoning effort in a narrow pane too. The name of the model is cut first.
+
 Attached text is a card with an icon, a name and its size: compact in the composer, with a short excerpt in a sent message. Attached rows open as a grid with a fixed header and row numbers that scrolls both ways, with long values cut and shown in full on hover. Tables in replies scroll sideways instead of breaking words. Code in messages, commands and approvals uses the colours of `src/lib/code/theme.ts`. Terminal excerpts use the colours of the terminal.
 
 A request sits above the prompt and its answers are always visible. Only its content scrolls, up to 42% of the height of the thread (`--pane`), with the terminal open too. Parameters sent as JSON read as a description, the remaining values and the command. None is left out: what an approval covers has to be readable before agreeing.
