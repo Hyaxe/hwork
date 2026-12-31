@@ -60,6 +60,10 @@ Grok, Fx, Antigravity, Kiro, Pi and local ACP configurations have synthetic CLI 
 
 Cards for attached text, code colours in messages, the login text of later shells and terminal colours were tested with unit tests, the loopback SSH demo and headless Edge. The demo imitates how sshd prints the login text once per connection. No real server was used. The grid for attached rows was checked in a headless browser with a synthetic table of 20 columns.
 
+## Project picker
+
+Searching, choosing with the keyboard or mouse, no match and returning the focus to the prompt were exercised in a headless browser against the demo.
+
 ## Limits and titles
 
 Limits and model-written titles have synthetic CLI coverage. The installed Codex and Claude CLIs accepted the arguments with empty configuration folders and no network, up to the point where they ask for a sign-in. Neither feature has run against a signed-in account.

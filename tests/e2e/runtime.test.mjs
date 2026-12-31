@@ -101,3 +101,38 @@ test('keys reach projects, threads and tabs, and a renamed project shows everywh
     await page.locator('.cm-content').waitFor({ state: 'detached' })
   })
 })
+
+test('a new thread finds its project by typing and hands the focus back to the text', async () => {
+  await withDemo(async (page) => {
+    await page.locator('[aria-label="New thread"]').click()
+    await page.locator('main h1[title="New thread"]').waitFor()
+    const trigger = page.getByRole('button', { name: /^Project: / })
+    const search = page.getByRole('combobox', { name: 'Search projects' })
+    const focused = () => page.waitForFunction(() => document.activeElement?.matches('[data-composer]'))
+
+    await trigger.click()
+    await search.fill('zzz')
+    await page.getByText('No project matches “zzz”.').waitFor()
+    await page.screenshot({ path: 'artifacts/ui/project-none.png' })
+    await page.keyboard.press('Enter')
+    assert.ok(await search.isVisible(), 'Enter without a match must not choose anything')
+    await search.fill('')
+    await page.screenshot({ path: 'artifacts/ui/project-list.png' })
+    await search.fill('orbit con')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Project: Orbit Console' }).waitFor()
+    await focused()
+
+    await trigger.click()
+    assert.match(await page.locator('[role=option][aria-selected=true]').innerText(), /Orbit Console$/)
+    await page.keyboard.press('Enter')
+    await search.waitFor({ state: 'detached' })
+    await page.waitForTimeout(300)
+    await focused()
+
+    await trigger.click()
+    await page.getByRole('option', { name: 'No project' }).click()
+    await page.getByRole('button', { name: 'Project: No project' }).waitFor()
+    await focused()
+  })
+})

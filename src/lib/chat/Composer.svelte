@@ -13,7 +13,6 @@
   import Hand from '@lucide/svelte/icons/hand'
   import Pencil from '@lucide/svelte/icons/pencil-line'
   import Unlock from '@lucide/svelte/icons/lock-open'
-  import Chevron from '@lucide/svelte/icons/chevron-down'
   import Folder from '@lucide/svelte/icons/folder'
   import File from '@lucide/svelte/icons/file'
   import Server from '@lucide/svelte/icons/server'
@@ -32,6 +31,7 @@
   import SnippetCard from './SnippetCard.svelte'
   import ProjectMark from '$lib/app/ProjectMark.svelte'
   import ModelPicker from './ModelPicker.svelte'
+  import ProjectPicker from './ProjectPicker.svelte'
   import PlanCard from './PlanCard.svelte'
   import RequestCard from './RequestCard.svelte'
   import ResourceMenu from './ResourceMenu.svelte'
@@ -696,26 +696,7 @@
         ></span
       >
     {:else}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger
-          class="flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >{#if thread.folder}<ProjectMark folder={thread.folder} size={14} />{:else}<Folder
-              class="size-3.5 shrink-0"
-            />{/if}<span class="truncate"
-            >{thread.folder ? app.projectName(thread.folder) : 'No project'}</span
-          ><Chevron class="size-3 text-faint" /></DropdownMenu.Trigger
-        >
-        <DropdownMenu.Content align="start" class="w-64">
-          {#each app.folders as folder (folder)}<DropdownMenu.Item onSelect={() => app.create(folder)}
-              ><ProjectMark {folder} /><span class="truncate">{app.projectName(folder)}</span
-              ></DropdownMenu.Item
-            >{/each}
-          {#if app.folders.length}<DropdownMenu.Separator />{/if}
-          <DropdownMenu.Item onSelect={() => app.addProject(thread.folder ? undefined : thread.id)}
-            ><Plus />Open a folder</DropdownMenu.Item
-          >
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
+      <ProjectPicker />
     {/if}
     {#if branch}
       <button
