@@ -18,6 +18,7 @@
   import Server from '@lucide/svelte/icons/server'
   import Database from '@lucide/svelte/icons/database'
   import Branch from '@lucide/svelte/icons/git-branch'
+  import Learn from '@lucide/svelte/icons/graduation-cap'
   import X from '@lucide/svelte/icons/x'
   import Bolt from '@lucide/svelte/icons/zap'
   import { Button, DropdownMenu, Popover, Tip } from '$lib/ui'
@@ -90,6 +91,9 @@
       ? Math.min(100, Math.round((thread.context.used / thread.context.size) * 100))
       : null
   )
+  /** Subagents, tutors and chats about a server have no Learn mode. */
+  const canLearn = $derived(!beside && !chat.current?.owner && !chat.current?.server)
+  const toggleLearn = () => chat.act('learn', { value: !thread.learn }, threadId)
   const ready = $derived(!!value.trim() || attachments.length > 0 || snippets.length > 0)
 
   const modes: { id: Access; label: string; detail: string; icon: typeof File }[] = [
@@ -176,6 +180,12 @@
       run: () => void chat.configure({ access: m.id })
     })),
     {
+      icon: Learn,
+      label: 'learn',
+      detail: 'Decide yourself, with a tutor and a quiz',
+      run: () => void toggleLearn()
+    },
+    {
       icon: Branch,
       label: 'changes',
       detail: 'Review file changes',
@@ -203,7 +213,7 @@
     if (!found) return (suggestions = [])
     if (found.kind === '/') {
       suggestions = (beside ? commands.filter((c) => /^(model|new)$/.test(c.label)) : commands).filter(
-        (c) => c.label.includes(found.query.toLowerCase())
+        (c) => c.label.includes(found.query.toLowerCase()) && (c.label !== 'learn' || canLearn)
       )
       return
     }
@@ -349,7 +359,7 @@
         return
       }
     }
-    if (event.key === 'Tab' && event.shiftKey && !beside) {
+    if (event.key === 'Tab' && event.shiftKey && !beside && !chat.current?.helper) {
       event.preventDefault()
       const next = modes[(modes.indexOf(mode) + 1) % modes.length]
       void chat.configure({ access: next.id })
@@ -524,7 +534,9 @@
         : running
           ? 'Add a follow-up'
           : beside
-            ? 'Ask about this server'
+            ? server
+              ? 'Ask about this server'
+              : 'Ask your tutor'
             : 'Ask anything, @ to mention, / for commands'}
       class="block max-h-[min(20rem,calc(var(--pane,100dvh)*0.35))] min-h-[52px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1.5 text-(length:--chat-size) leading-[1.5] outline-none placeholder:text-faint"
       oninput={() => {
@@ -613,7 +625,7 @@
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       {/if}
-      {#if !beside}<DropdownMenu.Root bind:open={accessMenu.open}>
+      {#if !beside && !chat.current?.helper}<DropdownMenu.Root bind:open={accessMenu.open}>
           <DropdownMenu.Trigger
             class={[
               'flex h-7 items-center gap-1.5 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
@@ -644,6 +656,27 @@
             <p class="border-t px-2 pt-1.5 pb-1 text-xs text-faint">Shift Tab switches between them</p>
           </DropdownMenu.Content>
         </DropdownMenu.Root>{/if}
+      {#if canLearn}
+        <Tip
+          text={thread.learn
+            ? 'Learn mode is on: you decide, with a tutor and a quiz before you commit'
+            : 'Learn mode: decide yourself, with a tutor and a quiz before you commit'}
+          side="top"
+        >
+          {#snippet children({ props })}<button
+              {...props}
+              class={[
+                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                thread.learn ? 'text-foreground' : 'text-faint hover:text-foreground'
+              ]}
+              aria-label="Learn mode"
+              aria-pressed={!!thread.learn}
+              onclick={toggleLearn}
+              ><Learn class="size-4" />{#if thread.learn}<span class="@max-[520px]:hidden">Learn</span
+                >{/if}</button
+            >{/snippet}
+        </Tip>
+      {/if}
 
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
         {#if context !== null}

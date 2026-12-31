@@ -55,6 +55,11 @@ Existing `workspace` actions stay. A turn row now carries `items`, and a thread 
 - `workspace.sendQueued { id, item }` sends a queued message now, with its own images. The current draft is not touched.
 - `workspace.unqueue { id, item }` returns the text and restores any queued images to pending attachments. `workspace.stop { id, turn }` interrupts.
 - `workspace.respond { id, request, option, answers }` answers an approval or a question.
+- `workspace.respond` on a request with `learn: true` also takes `reasons: { [question]: string }`, or `skip: true` to answer without them.
+- `workspace.learn { id, value }` turns [Learn mode](learning.md) on or off in a thread, and `workspace.learnDefault { value }` reads or sets it for new ones. A loaded thread has `learn` and `tutor`, the ID of its tutor or null.
+- `workspace.tutor { id, request, question }` opens the tutor and returns its thread. `{ quiz, index }` and `{ card }` ask about something else, and nothing opens it empty. The tutor's row has `owner` and `helper: 'tutor'`.
+- `workspace.quiz { id, op: 'start', all }` returns `{ id, thread, state, error, questions: [{ question, file, given, ok, note, answer }] }` for what a commit would hold. `state` is `writing`, `ready`, `grading`, `graded`, `none`, `skipped` or `failed`. `answer` is the expected one and comes only with a grade. `get`, `answer { answers }` and `skip` take `quiz`. Changes are pushed as `{ event: 'quiz', quiz }`.
+- `workspace.review { op: 'list' }` returns up to five due cards. `known`, `again` and `remove` take `card` and return how many are left. `workspace.list` has the same number as `review`.
 - `workspace.new { server }` creates a thread beside a server. It has no folder, starts with `ask` access and carries `server` in its row and when loaded. It grants nothing by itself.
 - `workspace.settle { id, value }` marks a thread done; new activity brings it back.
 
@@ -74,6 +79,7 @@ Every item has `{ id, kind, status: 'running'|'done'|'failed'|'declined', starte
 | `tool` | `server, name, input, output, resource?: { kind: 'servers'|'databases', id, name }` |
 | `search` | `query` |
 | `plan` | `steps: [{ text, status: 'pending'|'running'|'done' }]` |
+| `choice` | `question, answer, why, marked`. A decision in Learn mode |
 | `subagent` | `title, text`. Subagents that hwork runs add `thread, provider, model` |
 | `notice` | `level: 'info'|'warn'|'error', text` |
 

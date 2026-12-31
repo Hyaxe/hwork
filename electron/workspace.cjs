@@ -146,7 +146,7 @@ function createWorkspace(root, host) {
       .prepare('SELECT folder FROM projects ORDER BY folder')
       .all()
       .map((x) => x.folder)
-  let orchestrator
+  let orchestrator, learning
   const checkFolder = (folder) =>
     check(
       typeof folder === 'string' &&
@@ -166,6 +166,7 @@ function createWorkspace(root, host) {
     )
     const pref = preference()
     if (pref.provider === provider) configure(id, pref)
+    learning.begin(id)
     return id
   }
   db.exec(
@@ -245,10 +246,26 @@ function createWorkspace(root, host) {
     host,
     list: () => list().items,
     catalog: () => invoke('catalog'),
+    isHelper: (id) => !!learning.kindOf(id),
     stop: (turn) => runs.get(turn)?.process.cancel()
   })
-  // Subagents have no row of their own in the list, so they follow their owner.
-  const family = (id) => [id, ...orchestrator.children(id)]
+  learning = require('./learning.cjs').createLearning(db, {
+    runs,
+    live,
+    thread,
+    settings,
+    configure,
+    create,
+    send,
+    enqueue,
+    host,
+    serverOf,
+    isSubagent: (id) => !!orchestrator.owner(id),
+    stop: (turn) => runs.get(turn)?.process.cancel()
+  })
+  const ownerOf = (id) => orchestrator.owner(id) ?? learning.owner(id)
+  // Subagents and tutors have no row of their own in the list, so they follow their owner.
+  const family = (id) => [id, ...orchestrator.children(id), ...learning.helpers(id)]
   const busy = (id) => [...runs.values()].some((r) => family(id).includes(r.thread))
   const setArchived = (thread, value) => {
     for (const id of family(thread)) {
@@ -305,7 +322,9 @@ function createWorkspace(root, host) {
       ...t,
       ...page,
       ...live.summary(id),
-      owner: orchestrator.owner(id),
+      owner: ownerOf(id),
+      learn: learning.on(id),
+      tutor: learning.tutorOf(id),
       server: serverOf(id),
       context: live.context(id),
       settings: settings(t),
@@ -329,7 +348,7 @@ function createWorkspace(root, host) {
   function activity() {
     const entries = db
       .prepare(
-        "SELECT v.id,v.thread,v.provider,substr(v.prompt,1,140) AS prompt,v.step,v.started,v.finished,v.task,t.title,t.folder,t.archived FROM turns v JOIN threads t ON t.id=v.thread WHERE v.step!='Imported' AND NOT EXISTS(SELECT 1 FROM copied_turns c WHERE c.id=v.id) ORDER BY (v.finished IS NULL) DESC,v.rowid DESC LIMIT 80"
+        "SELECT v.id,v.thread,v.provider,substr(v.prompt,1,140) AS prompt,v.step,v.started,v.finished,v.task,t.title,t.folder,t.archived FROM turns v JOIN threads t ON t.id=v.thread WHERE v.step!='Imported' AND NOT EXISTS(SELECT 1 FROM copied_turns c WHERE c.id=v.id) AND NOT EXISTS(SELECT 1 FROM learn_helpers h WHERE h.thread=v.thread AND h.kind='examiner') ORDER BY (v.finished IS NULL) DESC,v.rowid DESC LIMIT 80"
       )
       .all()
     return entries.map((row) => ({ ...row, step: runs.get(row.id)?.state?.step || row.step }))
@@ -338,7 +357,7 @@ function createWorkspace(root, host) {
   function rows() {
     return db
       .prepare(
-        `SELECT t.*,m.pinned,s.owner,s.branch,o.model,b.server FROM (SELECT rowid AS seq,id,folder,title,provider,updated,archived,
+        `SELECT t.*,m.pinned,coalesce(s.owner,h.owner) AS owner,h.kind AS helper,s.branch,o.model,b.server FROM (SELECT rowid AS seq,id,folder,title,provider,updated,archived,
           CASE WHEN EXISTS(SELECT 1 FROM turns WHERE thread=threads.id)
               OR EXISTS(SELECT 1 FROM chat_queue WHERE thread=threads.id)
               OR EXISTS(SELECT 1 FROM scheduled_tasks WHERE thread=threads.id) THEN NULL
@@ -346,7 +365,8 @@ function createWorkspace(root, host) {
             WHEN title='New thread' THEN 'blank' END AS stage FROM threads) t
         LEFT JOIN thread_meta m ON t.id=m.thread LEFT JOIN subagents s ON t.id=s.thread
         LEFT JOIN thread_models o ON t.id=o.thread AND t.provider=o.provider
-        LEFT JOIN server_threads b ON t.id=b.thread ORDER BY t.updated DESC,t.seq DESC`
+        LEFT JOIN server_threads b ON t.id=b.thread LEFT JOIN learn_helpers h ON t.id=h.thread
+        WHERE coalesce(h.kind,'')!='examiner' ORDER BY t.updated DESC,t.seq DESC`
       )
       .all()
       .map((t) => {
@@ -369,6 +389,7 @@ function createWorkspace(root, host) {
           ? require('./providers/demo.cjs').accounts
           : analytics.accounts(),
       items: rows(),
+      review: learning.due(),
       usage: db
         .prepare(
           "SELECT provider, sum(tokens) AS tokens FROM turns WHERE finished IS NOT NULL AND step != 'Imported' AND NOT EXISTS(SELECT 1 FROM copied_turns WHERE id=turns.id) GROUP BY provider"
@@ -427,7 +448,8 @@ function createWorkspace(root, host) {
       access,
       effort,
       server: task ? null : serverOf(t.id),
-      orchestrate: !task && !orchestrator.owner(t.id),
+      orchestrate: !task && !ownerOf(t.id),
+      helper: learning.kindOf(t.id),
       write: !task && (legacy ? !!p.write : ['edits', 'full'].includes(access))
     }
     const session =
@@ -454,6 +476,7 @@ function createWorkspace(root, host) {
       : ''
     const server = task ? null : serverOf(t.id)
     const input =
+      (task ? '' : learning.preface(t.id)) +
       (p.preface || '') +
       (server && !session?.resume
         ? (host.servers.protocol?.(server) === 'rdp' ? desktopPreface : serverPreface)(server)
@@ -540,7 +563,8 @@ function createWorkspace(root, host) {
         }
       }
       orchestrator.finished(t.id)
-      if (!orchestrator.owner(t.id)) host.completed?.(task, result.step, t.id)
+      if (!task) learning.finished(t.id, result.step)
+      if (!ownerOf(t.id)) host.completed?.(task, result.step, t.id)
     }
     try {
       r.process = legacy
@@ -624,6 +648,7 @@ function createWorkspace(root, host) {
     for (const turn of cut) {
       clearCut.run(turn.id)
       const t = thread(turn.thread)
+      if (learning.kindOf(t.id) === 'examiner') continue
       const latest = recent.all(t.id, maxResumes)
       if (t.archived || t.provider !== turn.provider || latest[0]?.id !== turn.id) continue
       const request = latest.find((x) => !x.resumed)
@@ -703,6 +728,8 @@ function createWorkspace(root, host) {
       }
       return titled()
     }
+    if (action === 'learnDefault') return learning.defaults(p.value)
+    if (action === 'review') return learning.review(p)
     if (action === 'list') return list()
     if (action === 'activity') return activity()
     if (action === 'search') return conversations.search(p)
@@ -760,9 +787,14 @@ function createWorkspace(root, host) {
     const t = thread(p.id)
     if (action === 'configure') {
       check(!t.archived)
-      return update(p, t, !!serverOf(t.id))
+      // A tutor only reads, whatever a client asks for.
+      const tutor = !!learning.kindOf(t.id)
+      return update(tutor ? { ...p, access: 'plan' } : p, t, tutor || !!serverOf(t.id))
     }
     if (action === 'respond') return live.respond(p)
+    if (action === 'learn') return learning.turn(t.id, p.value)
+    if (action === 'tutor') return learning.tutor(t, p)
+    if (action === 'quiz') return learning.quiz(t, p)
     if (action === 'sendQueued') {
       const next = live.queue(t.id).find((q) => q.id === p.item)
       check(next && !editingQueue.has(p.item), 'Unknown queued message')
@@ -813,6 +845,7 @@ function createWorkspace(root, host) {
     if (action === 'fork') {
       const id = conversations.fork(t, p.turn)
       if (serverOf(t.id)) sitBeside(id, serverOf(t.id))
+      learning.begin(id, t.id)
       return id
     }
     if (action === 'pin') return conversations.pin(t.id, p.value)
@@ -941,6 +974,7 @@ function createWorkspace(root, host) {
     close() {
       closed = true
       updates.close()
+      learning.close()
       orchestrator.close()
       pool.close()
       attachments.clear()

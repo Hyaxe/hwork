@@ -1,6 +1,7 @@
 <script lang="ts">
   import Settings from '@lucide/svelte/icons/settings'
   import Clock from '@lucide/svelte/icons/calendar-clock'
+  import Learn from '@lucide/svelte/icons/graduation-cap'
   import Chart from '@lucide/svelte/icons/chart-no-axes-column'
   import Update from '@lucide/svelte/icons/circle-arrow-up'
   import Restart from '@lucide/svelte/icons/rotate-cw'
@@ -82,6 +83,14 @@
       >
     {/snippet}
   </Tip>
+  {#if app.review}
+    <button
+      transition:fade
+      class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-1.5 hover:bg-accent hover:text-foreground"
+      title="Go over what you missed or skipped in Learn mode"
+      onclick={() => (app.reviewing = true)}><Learn class="size-3.5" />{app.review} to review</button
+    >
+  {/if}
   <span class="mx-1.5 h-3.5 w-px bg-border"></span>
   <button
     aria-label="Usage"

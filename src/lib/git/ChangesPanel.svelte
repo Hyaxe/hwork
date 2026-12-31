@@ -29,6 +29,8 @@
   import ChangeFile from './ChangeFile.svelte'
   import History from './History.svelte'
   import Worktrees from './Worktrees.svelte'
+  import QuizDialog from './QuizDialog.svelte'
+  import type { Quiz } from '$lib/app/types'
   import type { Hunk } from './diff'
   import { describeAccount, repository, type Entry, type Transfer, type Reviewed } from './state.svelte'
   import { treeRows } from './tree'
@@ -153,6 +155,20 @@
       ? repo.unstaged.filter((e) => e.code === '?' && discarding!.paths.includes(e.path)).length
       : 0
   )
+  /** Learn mode asks about the change first. The quiz can always be skipped. */
+  let quiz = $state<Quiz | null>(null)
+  let asking = $state(false)
+  async function commit() {
+    if (!canCommit || asking || quiz) return
+    if (!app.thread?.learn) return void repo.commit(commitAll)
+    asking = true
+    const next: Quiz | undefined = await app.act('quiz', { op: 'start', all: commitAll }, thread)
+    asking = false
+    const passed = next?.state === 'graded' && next.questions.every((q) => q.ok)
+    // Without a quiz the reason was shown, and the commit goes on.
+    if (!next || passed || ['none', 'skipped'].includes(next.state)) void repo.commit(commitAll)
+    else quiz = next
+  }
   const sectionPaths = (items: Entry[]) => items.map((e) => e.path)
 </script>
 
@@ -439,7 +455,7 @@
         class="shrink-0 border-t p-2.5"
         onsubmit={(event) => {
           event.preventDefault()
-          if (canCommit) void repo.commit(commitAll)
+          void commit()
         }}
       >
         <textarea
@@ -452,7 +468,7 @@
           onkeydown={(event) => {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canCommit) {
               event.preventDefault()
-              void repo.commit(commitAll)
+              void commit()
             }
           }}
         ></textarea>
@@ -476,7 +492,7 @@
               >
             {/snippet}
           </AccountMenu>
-          <Button type="submit" size="sm" class="ml-auto" disabled={!canCommit}
+          <Button type="submit" size="sm" class="ml-auto" disabled={!canCommit || asking}
             >{commitAll
               ? 'Commit all ' + files(repo.unstaged.length)
               : repo.staged.length
@@ -488,6 +504,17 @@
     {/if}
   {/if}
 </section>
+
+{#if quiz}
+  <QuizDialog
+    bind:quiz
+    close={() => (quiz = null)}
+    commit={() => {
+      quiz = null
+      void repo.commit(commitAll)
+    }}
+  />
+{/if}
 
 {#if discarding}
   {@const count = discarding.paths.length}

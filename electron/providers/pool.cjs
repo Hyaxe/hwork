@@ -37,7 +37,8 @@ function pool(host, gate) {
           }))
         ]
       : null
-    const endpoint = host.agentEndpoint?.(thread, turn)
+    // An examiner only reads the project, so it gets no servers, databases or other chats.
+    const endpoint = o.helper === 'examiner' ? undefined : host.agentEndpoint?.(thread, turn)
     const proxy = !!(endpoint?.path && host.agent?.handle && !host.test)
     const key = JSON.stringify([
       session?.scope,

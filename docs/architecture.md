@@ -36,6 +36,8 @@ The [terminal](terminal.md) is a per-project Windows process retained independen
 
 [Subagents](orchestration.md) are threads with an owner. `electron/orchestrator.cjs` starts them through the same send path as a user message, caps their access and returns their reports.
 
+[Learn mode](learning.md) lives in `electron/learning.cjs`. Its tutor and examiners are threads with an owner, always with Plan access.
+
 The Databases area runs the [Antares SQL](../vendor/antares/README.md) engine, bundled by `scripts/build-engine.mjs`, in a child process with one session per connection. Chats use the separate read-limited runner.
 
 Each [remote desktop](servers.md#ftp-sftp-and-remote-desktop) runs in a worker thread of the runtime. Its pictures reach the windows over a WebSocket of their own, so they never delay the requests on /ws.

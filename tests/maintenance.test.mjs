@@ -17,6 +17,7 @@ function setup(t) {
  CREATE TABLE linked(folder,key);
  CREATE TABLE settings(key,value);
  CREATE TABLE provider_sessions(thread,session_id);
+ CREATE TABLE learn_helpers(thread,owner,kind);
  INSERT INTO projects VALUES ('omit-project');
  INSERT INTO threads VALUES('a','omit-folder','Title',1,'omit-draft',10,0),('b','','Archive',1,'',11,1);
  INSERT INTO linked VALUES('omit-folder','omit-resource');
@@ -60,7 +61,12 @@ test('local counts, runtime detection and opt-in workspace integrity do not expo
 })
 test('portable backup retains only visible chat text and restores isolated archived copies', async (t) => {
   const s = setup(t)
+  // The chat of a quiz examiner is internal and stays out.
+  s.db.exec(`INSERT INTO threads VALUES('q','','Quiz',1,'',12,0);
+ INSERT INTO turns VALUES('q1','q',0,1,'omit-quiz','omit-answers','Done',0,'',20,21);
+ INSERT INTO learn_helpers VALUES('q','a','examiner');`)
   assert.deepEqual(await s.invoke('export'), { chats: 2, turns: 3, redacted: 1 })
+  s.db.exec("DELETE FROM threads WHERE id='q'; DELETE FROM turns WHERE id='q1'")
   const raw = fs.readFileSync(s.file, 'utf8')
   assert.doesNotMatch(raw, /omit-|tokens|provider|session|folder|draft|error|permission|task/)
   const archive = JSON.parse(raw)

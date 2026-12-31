@@ -10,6 +10,8 @@ Open a trusted local Git repository as a project and choose the Git panel. Use t
 - Select the remote and choose **Fetch**, **Pull** or **Push**. Review the destination and authentication profile before confirming. Fetch uses the named remote. Pull is fast-forward only. Git checks whether local changes would be overwritten. Push publishes the current HEAD to that branch without force. Use `track: true` on push to set the upstream. Reconcile divergent histories in Git directly.
 - Network actions require a single supported remote URL in the chosen direction. Embedded HTTP credentials, query strings, local file transfers, multiple push destinations and remote helpers are unsupported. The panel does not show passwords, private key material or network errors from remote processes.
 
+In a thread with [Learn mode](learning.md), a commit from this panel asks about the change first. It can be skipped.
+
 ## Worktrees
 
 1. Select **Worktrees** in the repository toolbar. The list includes the primary checkout and linked worktrees. Missing, bare and current entries cannot be opened from this list. A lock protects Git worktree metadata from pruning. It does not make files read-only.

@@ -7,8 +7,16 @@ function timeline(db, host, runs) {
  CREATE TABLE IF NOT EXISTS resumed_turns(id TEXT PRIMARY KEY);
  CREATE INDEX IF NOT EXISTS queued_thread ON chat_queue(thread);
  UPDATE turn_items SET data=json_set(data,'$.status','failed','$.finished',(SELECT finished FROM turns WHERE id=turn)) WHERE json_extract(data,'$.status')='running' AND turn IN (SELECT id FROM turns WHERE step='Interrupted');`)
-  const push = (e) => host.push?.(e)
   const requests = new Map()
+  /** Learn mode changes what a question shows and adds to its answer. */
+  const policy = {
+    present: (request) => request,
+    answer: (_, p) => ({ p }),
+    closed() {},
+    silent: new Set()
+  }
+  /** The chat of an examiner holds the answers of a quiz, so no window hears about it. */
+  const push = (e) => policy.silent.has(e.thread) || host.push?.(e)
   const ensure = (id) => db.prepare('INSERT OR IGNORE INTO chat_state(thread) VALUES(?)').run(id)
   const state = (id) => db.prepare('SELECT * FROM chat_state WHERE thread=?').get(id) || {}
   const items = db.prepare('SELECT data FROM turn_items WHERE turn=? ORDER BY rowid')
@@ -43,6 +51,7 @@ function timeline(db, host, runs) {
     const entry = requests.get(id)
     if (!entry) return
     requests.delete(id)
+    policy.closed(id)
     push({ event: 'request-closed', thread: entry.request.thread, id })
     push({ event: 'threads' })
     entry.resolve?.(value)
@@ -53,7 +62,12 @@ function timeline(db, host, runs) {
       resolve?.('deny')
       return
     }
-    const request = { kind: 'approval', ...data, id: randomUUID() }
+    const request = policy.present({ kind: 'approval', ...data, id: randomUUID() })
+    if (!request) {
+      if (resolve) resolve('deny')
+      else runs.get(turn).process.respond(data.id, { option: 'deny' })
+      return
+    }
     requests.set(request.id, { request, resolve, native: data.id })
     push({ event: 'request', request })
     push({ event: 'threads' })
@@ -65,7 +79,10 @@ function timeline(db, host, runs) {
     const { request, native } = entry
     if (request.kind === 'approval' && !request.options.some((x) => x.id === p.option))
       throw Error('Invalid approval option.')
-    if (!entry.resolve) runs.get(request.turn).process.respond(native, p)
+    const answer = policy.answer(request, p)
+    if (!entry.resolve) runs.get(request.turn).process.respond(native, answer.p)
+    // Before the request closes, while what it hid is still known.
+    answer.done?.()
     closeRequest(p.request, p.option)
   }
   const lookup = db.prepare('SELECT model,effort,attachments FROM turn_info WHERE turn=?')
@@ -188,6 +205,7 @@ function timeline(db, host, runs) {
     return { emit, end, report }
   }
   return {
+    policy,
     details,
     context,
     push,

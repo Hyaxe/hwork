@@ -16,6 +16,7 @@
   import Markdown from './Markdown.svelte'
   import WorkLog from './WorkLog.svelte'
   import EditCard from './EditCard.svelte'
+  import ChoiceCard from './ChoiceCard.svelte'
   import ResourceCard from './ResourceCard.svelte'
   import SubagentRow from './SubagentRow.svelte'
   import Reports from './Reports.svelte'
@@ -134,6 +135,8 @@
           {@render userMessage(block.item.text, false)}
         {:else if block.item.kind === 'edit'}
           <EditCard files={block.item.files} status={block.item.status} />
+        {:else if block.item.kind === 'choice'}
+          <ChoiceCard item={block.item} />
         {:else if block.item.kind === 'tool'}
           <ResourceCard item={block.item} />
         {:else if block.item.kind === 'subagent' && block.item.thread}

@@ -44,7 +44,8 @@ function createOrchestrator(db, workspace) {
     levels[Math.min(levels.indexOf(wanted ?? limit), levels.indexOf(limit))]
 
   /** Subagents do the work themselves, and background tasks only read. */
-  const available = (id, turn) => !ownerOf.get(id) && !!runs.get(turn) && !runs.get(turn).task
+  const available = (id, turn) =>
+    !ownerOf.get(id) && !workspace.isHelper(id) && !!runs.get(turn) && !runs.get(turn).task
 
   function report(row, full = true) {
     const t = thread(row.thread)
@@ -292,6 +293,7 @@ function createOrchestrator(db, workspace) {
     if (name === 'send_to_chat') {
       const t = thread(p.chat)
       if (t.id === run.thread) throw Error('That is this chat.')
+      if (workspace.isHelper(t.id)) throw Error('That chat belongs to the user.')
       if (ownerOf.get(t.id))
         throw Error('That chat is a subagent. Its owner talks to it with task_send.')
       if (levels.indexOf(accessOf(t.id)) > levels.indexOf(accessOf(run.thread)))

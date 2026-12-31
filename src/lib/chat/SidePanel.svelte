@@ -3,6 +3,7 @@
   import Files from '@lucide/svelte/icons/files'
   import Terminal from '@lucide/svelte/icons/terminal'
   import Plug from '@lucide/svelte/icons/plug'
+  import Learn from '@lucide/svelte/icons/graduation-cap'
   import X from '@lucide/svelte/icons/x'
   import Folder from '@lucide/svelte/icons/folder-open'
   import { Button, Empty, Tip } from '$lib/ui'
@@ -12,13 +13,21 @@
   import { preferences } from '$lib/settings/preferences.svelte'
   import { app, type PanelTab } from '$lib/app/app.svelte'
   import ResourceAccess from './ResourceAccess.svelte'
+  import TutorPanel from './TutorPanel.svelte'
 
-  const tabs: { id: PanelTab; label: string; icon: typeof Diff }[] = [
+  const all: { id: PanelTab; label: string; icon: typeof Diff }[] = [
     { id: 'changes', label: 'Changes', icon: Diff },
     { id: 'files', label: 'Files', icon: Files },
     { id: 'terminal', label: 'Terminal', icon: Terminal },
-    { id: 'resources', label: 'Access', icon: Plug }
+    { id: 'resources', label: 'Access', icon: Plug },
+    { id: 'tutor', label: 'Tutor', icon: Learn }
   ]
+  /** The tutor is there for threads that learn, and for those that already have one. */
+  const tabs = $derived(
+    all.filter(
+      (tab) => tab.id !== 'tutor' || app.thread?.learn || app.thread?.tutor || app.panelTab === 'tutor'
+    )
+  )
   const folder = $derived(app.thread?.folder ?? '')
   let wide = $state(window.innerWidth)
 </script>
@@ -46,7 +55,7 @@
     <div class="@container min-w-0 grow">
       <div class="flex items-center gap-0.5" {@attach glide('[aria-pressed=true]', 'bg-selected')}>
         {#each tabs as tab (tab.id)}
-          <Tip text={tab.label} keys={preferences.keys(tab.id)}>
+          <Tip text={tab.label} keys={tab.id === 'tutor' ? undefined : preferences.keys(tab.id)}>
             {#snippet children({ props })}
               <button
                 {...props}
@@ -83,6 +92,7 @@
   {#key app.panelTab}
     <div class="arrive flex min-h-0 grow flex-col">
       {#if app.panelTab === 'resources'}<ResourceAccess />
+      {:else if app.panelTab === 'tutor'}<TutorPanel />
       {:else if !folder}
         <Empty
           icon={Folder}

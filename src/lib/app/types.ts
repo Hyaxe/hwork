@@ -36,6 +36,8 @@ export type Item = Base &
         provider?: number
         model?: string
       }
+    /** A decision taken in Learn mode. `marked` is what the model had recommended. */
+    | { kind: 'choice'; question: string; answer: string; why: string; marked: string }
     | { kind: 'notice'; level: 'info' | 'warn' | 'error'; text: string }
   )
 export type ItemOf<K extends Item['kind']> = Extract<Item, { kind: K }>
@@ -74,6 +76,8 @@ export type Request = {
   files?: FileChange[]
   resource?: ResourceRef
   options: { id: string; label: string; tone?: 'primary' | 'neutral' | 'danger' }[]
+  /** Asked in Learn mode: the options have no favourite and the answer needs a reason. */
+  learn?: boolean
   questions?: {
     id: string
     header?: string
@@ -113,6 +117,8 @@ export type ThreadRow = {
   preview?: string
   /** Thread this subagent works for. It has no row of its own in the list. */
   owner?: string | null
+  /** Set on the tutor of a thread, which is not a subagent. */
+  helper?: 'tutor' | null
   /** Server this thread was opened beside. */
   server?: string | null
   branch?: string | null
@@ -128,7 +134,34 @@ export type Thread = ThreadRow & {
   settings: Settings
   queue: Queued[]
   requests: Request[]
+  learn?: boolean
+  /** The thread of its tutor, once it was opened. */
+  tutor?: string | null
   context?: { used: number; size: number } | null
+}
+
+/** The questions before a commit in Learn mode. `ok`, `note` and `answer` come with the grades. */
+export type Quiz = {
+  id: string
+  thread: string
+  state: 'writing' | 'ready' | 'grading' | 'graded' | 'none' | 'skipped' | 'failed'
+  error: string
+  questions: {
+    question: string
+    file: string
+    given: string
+    ok?: boolean
+    note?: string
+    answer?: string
+  }[]
+}
+/** Something to remember, shown again after some days. */
+export type Card = {
+  id: string
+  thread: string
+  question: string
+  answer: string
+  title: string | null
 }
 
 export type Limit = {

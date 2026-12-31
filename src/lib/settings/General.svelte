@@ -20,6 +20,7 @@
 
   let defaults = $state<Settings>()
   let titles = $state(true)
+  let learn = $state(false)
   const provider = $derived(app.providers.find((p) => p.index === defaults?.provider))
   const model = $derived(provider?.models.find((m) => m.id === (defaults?.model || provider?.default)))
   const models = $derived([
@@ -37,6 +38,7 @@
     try {
       defaults = await call<Settings>('workspace', 'defaults')
       titles = await call<boolean>('workspace', 'titles')
+      learn = await call<boolean>('workspace', 'learnDefault')
     } catch (error) {
       app.error(error)
     }
@@ -52,6 +54,15 @@
     }
   }
 
+  async function startLearning(value: boolean) {
+    learn = value
+    try {
+      learn = await call<boolean>('workspace', 'learnDefault', { value })
+    } catch (error) {
+      learn = !value
+      app.error(error)
+    }
+  }
   async function writeTitles(value: boolean) {
     titles = value
     try {
@@ -172,6 +183,16 @@
         <Skeleton class="h-4 w-24" /><Skeleton class="h-8 w-60" />
       </div>{/each}
   {/if}
+  <Row
+    id="learn"
+    label="Start in Learn mode"
+    hint="You decide without seeing what the model prefers, a tutor can explain the options, and a short quiz comes before a commit. The tutor and the quiz use your plan."
+  >
+    <Switch
+      aria-label="Start new threads in Learn mode"
+      bind:checked={() => learn, (on) => void startLearning(on)}
+    />
+  </Row>
 </Section>
 
 <Section title="Writing">

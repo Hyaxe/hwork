@@ -103,7 +103,10 @@ function conversations(db, create) {
     const request = ++generation
     const term = typeof p.query === 'string' ? p.query.trim().toLowerCase() : ''
     if (!term || term.length > 160) throw new Error('Enter up to 160 characters.')
-    const clauses = ['v.rowid<?'],
+    const clauses = [
+        'v.rowid<?',
+        "NOT EXISTS(SELECT 1 FROM learn_helpers h WHERE h.thread=v.thread AND h.kind='examiner')"
+      ],
       args = []
     if (p.id) {
       clauses.push('v.thread=?')

@@ -134,6 +134,10 @@ function start(o, sink) {
       item(kind, { text }, 'done', id)
     }
     const topic = prompt.split('\n').at(-1).slice(0, 90)
+    if (o.helper) {
+      await stream('text', demo.learn(o.helper, prompt))
+      return stop || sink({ event: 'complete' })
+    }
     if (o.server && o.endpoint) {
       const { name, input, result, say } = await serverSample(o, topic, halt.signal)
       const fields = { server: 'hwork', name, input }
@@ -275,7 +279,7 @@ function start(o, sink) {
             text: 'Where should the rollout start?',
             multi: false,
             options: [
-              { label: 'Staging', detail: 'Validate with test traffic' },
+              { label: 'Staging (Recommended)', detail: 'Validate with test traffic' },
               { label: 'Canary', detail: 'Start with one worker' }
             ]
           }

@@ -1,11 +1,13 @@
 <script lang="ts">
   import Shield from '@lucide/svelte/icons/shield-question-mark'
+  import Learn from '@lucide/svelte/icons/graduation-cap'
   import Question from '@lucide/svelte/icons/message-circle-question-mark'
   import { Button, Input, Kbd } from '$lib/ui'
   import { fade, flip, slide } from '$lib/ui/motion'
   import { app } from '$lib/app/app.svelte'
   import type { Request } from '$lib/app/types'
   import { useChat } from './context'
+  import { tutor } from './tutor.svelte'
   import { approval } from './approval'
   import EditCard from './EditCard.svelte'
   import Highlight from './Highlight.svelte'
@@ -16,6 +18,8 @@
   let answers = $state<Record<string, string[]>>({})
   let other = $state<Record<string, string>>({})
   let index = $state(0)
+  /** Learn mode: why each answer was chosen. */
+  let reasons = $state<Record<string, string>>({})
   const question = $derived(request.questions?.[index])
   const environment = $derived(
     app.resources.find((r) => r.kind === request.resource?.kind && r.id === request.resource?.id)
@@ -27,10 +31,22 @@
   const code =
     'mt-2.5 rounded-md bg-well px-3 py-2 font-mono text-xs leading-[1.6] whitespace-pre-wrap [overflow-wrap:anywhere]'
 
+  const answered = $derived(
+    !!question && !!(answers[question.id]?.length || other[question.id]?.trim())
+  )
+  const ready = $derived(answered && (!request.learn || !!reasons[question!.id]?.trim()))
+  /** Set once a reason was skipped, for the questions of this request. */
+  let skipped = false
+
   async function respond(option: string, value?: Record<string, string[]>) {
     if (sending) return
     sending = true
-    await chat.respond(request, option, value)
+    await chat.respond(
+      request,
+      option,
+      value,
+      request.learn ? { reasons: $state.snapshot(reasons), skip: skipped } : {}
+    )
     sending = false
   }
   function pick(label: string) {
@@ -42,11 +58,16 @@
         : [...chosen, label]
     else {
       answers[question.id] = [label]
-      advance()
+      if (request.learn) other[question.id] = ''
+      else advance()
     }
   }
-  function advance() {
-    if (!question) return
+  function advance(skip = false) {
+    if (!question || !answered || (!ready && !skip)) return
+    if (skip) {
+      skipped = true
+      reasons[question.id] = ''
+    }
     const typed = other[question.id]?.trim()
     if (typed) answers[question.id] = [...(question.multi ? (answers[question.id] ?? []) : []), typed]
     if (!answers[question.id]?.length) return
@@ -167,21 +188,37 @@
     </div>
     <form
       in:fade
-      class="mt-2 flex gap-2"
+      class="mt-2 flex flex-wrap gap-2"
       onsubmit={(e) => {
         e.preventDefault()
         advance()
       }}
     >
       <Input
+        class="min-w-40 flex-1"
         placeholder="Something else"
         aria-label="Another answer"
         bind:value={() => other[question.id] ?? '', (v) => (other[question.id] = v as string)}
       />
+      {#if request.learn}
+        <Input
+          class="basis-full"
+          placeholder="Why this one?"
+          aria-label="Why this one?"
+          bind:value={() => reasons[question.id] ?? '', (v) => (reasons[question.id] = v as string)}
+        />
+        {#if chat === app}<Button
+            variant="secondary"
+            onclick={() => tutor.ask({ request: request.id, question: question.id })}
+            ><Learn />Teach me</Button
+          >{/if}
+        <span class="grow"></span>
+        <Button variant="ghost" disabled={sending || !answered} onclick={() => advance(true)}
+          >Skip the reason</Button
+        >
+      {/if}
       {#if index > 0}<Button variant="ghost" onclick={() => index--}>Back</Button>{/if}
-      <Button
-        type="submit"
-        disabled={sending || !(answers[question.id]?.length || other[question.id]?.trim())}
+      <Button type="submit" disabled={sending || !ready}
         >{index < request.questions!.length - 1 ? 'Next' : 'Answer'}</Button
       >
     </form>

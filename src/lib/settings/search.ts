@@ -46,6 +46,12 @@ export const entries: {
     label: 'Default access',
     words: 'permission approval plan ask edits full mode'
   },
+  {
+    page: 'general',
+    id: 'learn',
+    label: 'Learn mode',
+    words: 'quiz tutor teach questions review recommended decide study'
+  },
   { page: 'general', id: 'titles', label: 'Thread titles', words: 'name rename model automatic' },
   { page: 'general', id: 'send-key', label: 'Send messages with', words: 'enter ctrl composer key' },
   {

@@ -213,4 +213,34 @@ function updater() {
     }
   }
 }
-module.exports = { updater, useReset, files, project, prompts, summary, limits, accounts }
+/** Scripted replies of the tutor and of the quiz of Learn mode. An answer counts when it says something. */
+function learn(helper, prompt) {
+  if (helper === 'tutor')
+    return /Help me decide/.test(prompt.slice(-1500))
+      ? 'Both start small. The difference is **who notices a mistake first**.\n\n- With test traffic nobody is affected, but `src/retry.ts` never meets a real slow destination.\n- With one real worker you see real delays, and a few real deliveries can be late.\n\nWhat would you look at to know that the first hour went well?'
+      : 'The loop in `src/retry.ts` used to swallow the error, so the caller saw a success. Throwing on the last attempt is what tells it that the delivery failed.\n\nWhere would you log that failure?'
+  if (prompt.endsWith('Write the quiz for this change.'))
+    return JSON.stringify({
+      questions: [
+        {
+          question: 'What does the caller of deliver see when all attempts fail?',
+          answer: 'The last error, because the loop throws it on the final attempt.',
+          file: 'src/retry.ts'
+        },
+        {
+          question: 'Why does the wait have a ceiling?',
+          answer: 'It doubles on every attempt, so without a limit a delivery could wait far too long.',
+          file: 'src/retry.ts'
+        }
+      ]
+    })
+  const line = prompt.split('\n').find((row) => row.startsWith('Answers: '))
+  return JSON.stringify({
+    results: JSON.parse(line.slice(9)).map(({ given }) =>
+      given.length > 12
+        ? { ok: true, note: 'That is the point.' }
+        : { ok: false, note: 'This does not say what happens.' }
+    )
+  })
+}
+module.exports = { learn, updater, useReset, files, project, prompts, summary, limits, accounts }

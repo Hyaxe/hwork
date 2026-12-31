@@ -145,8 +145,13 @@ export abstract class Chat {
     }
   }
 
-  async respond(request: Request, option: string, answers?: Record<string, string[]>) {
-    await this.act('respond', { id: request.thread, request: request.id, option, answers })
+  async respond(
+    request: Request,
+    option: string,
+    answers?: Record<string, string[]>,
+    learn: { reasons?: Record<string, string>; skip?: boolean } = {}
+  ) {
+    await this.act('respond', { id: request.thread, request: request.id, option, answers, ...learn })
   }
 
   /** Runs a thread action and reports a failure as a toast. */

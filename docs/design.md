@@ -102,4 +102,6 @@ Attached text is a card with an icon, a name and its size: compact in the compos
 
 A request sits above the prompt and its answers are always visible. Only its content scrolls, up to 42% of the height of the thread (`--pane`), with the terminal open too. Parameters sent as JSON read as a description, the remaining values and the command. None is left out: what an approval covers has to be readable before agreeing.
 
+In Learn mode a question adds one field for the reason, and picking an option does not send it. The decision stays in the thread as a bordered card. The quiz is a dialog because it answers a click on Commit, and its way out is always in the footer.
+
 The project of a new thread is chosen under the prompt from a searchable list. The current project is marked, arrows and Enter choose, and the menu keeps its height while filtering. Names that start with the text come first. The parent folder appears when two projects share a name or when only the path matches.

@@ -9,11 +9,13 @@
   import Palette from './Palette.svelte'
   import PasswordDialog from './PasswordDialog.svelte'
   import PathPicker from './PathPicker.svelte'
+  import ReviewDialog from './ReviewDialog.svelte'
 
   const request = $derived(app.interactions[0])
 </script>
 
 {#if app.palette}<Palette />{/if}
+{#if app.reviewing}<ReviewDialog />{/if}
 <MediaViewer />
 
 {#if request}

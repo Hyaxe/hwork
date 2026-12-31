@@ -100,7 +100,7 @@ function writeArchive(db, file) {
   }
   try {
     const rows = db.prepare(
-      "SELECT t.id,t.title,v.prompt,v.text,v.started AS at FROM threads t JOIN turns v ON t.id=v.thread WHERE v.task=0 AND v.finished IS NOT NULL AND v.step IN ('Done','Imported') ORDER BY t.rowid,v.rowid"
+      "SELECT t.id,t.title,v.prompt,v.text,v.started AS at FROM threads t JOIN turns v ON t.id=v.thread WHERE v.task=0 AND v.finished IS NOT NULL AND v.step IN ('Done','Imported') AND NOT EXISTS(SELECT 1 FROM learn_helpers h WHERE h.thread=t.id AND h.kind='examiner') ORDER BY t.rowid,v.rowid"
     )
     write('{"format":"' + format + '","chats":[')
     let current

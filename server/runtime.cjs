@@ -104,6 +104,33 @@ function createRuntime({ root, demo = false, ui: injected, origin, release: sour
       const current = (await git('worktrees', { folder })).find((entry) => entry.current)
       return git('addWorktree', { folder, branch, head: current?.head, confirm: true })
     },
+    /** The text of what a commit would hold, for the quiz of Learn mode. */
+    async changes(folder, all, wanted, limit) {
+      // The panel may be running a Git command of its own in this folder.
+      const patiently = async (action, p) => {
+        for (let tries = 0; ; tries++)
+          try {
+            return await git(action, { folder, ...p })
+          } catch (error) {
+            if (tries >= 40 || !/already running/.test(error.message)) throw error
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+      }
+      const { changes } = await patiently('status')
+      let diff = '',
+        files = 0
+      for (const { path, index, work } of changes) {
+        if (!wanted(path) || diff.length >= limit) continue
+        for (const staged of all ? [true, false] : [true]) {
+          if ((staged ? index : work) === '.') continue
+          const text = await patiently('diff', { path, staged }).catch(() => '')
+          if (!text) continue
+          files++
+          diff += text + '\n'
+        }
+      }
+      return { files, diff: diff.slice(0, limit) }
+    },
     saveBackup: () =>
       ui.pick({
         kind: 'save',

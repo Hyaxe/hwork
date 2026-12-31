@@ -27,6 +27,7 @@ Browser and Electron share the hwork profile and attach to the same running inst
 - **While it works:** Enter queues the next message, Ctrl+Enter sends into the running reply where the [provider](docs/providers.md) supports it, and Esc stops. Approvals and questions appear on the composer. Number keys answer them.
 - **Side panel:** review and commit [changes](docs/git.md), browse [files](docs/files.md) with Ctrl+P, and open a [terminal](docs/terminal.md) with Ctrl+J.
 - **Subagents:** ask a chat to use other models and it delegates to them. See [subagents](docs/orchestration.md).
+- **Learn mode:** decide without seeing what the model prefers, with a tutor, a short quiz before a commit and a review of what you missed. See [Learn mode](docs/learning.md).
 - **Resources:** connect a [server](docs/servers.md) (SSH, SFTP, FTP or Remote Desktop) or [database](docs/databases.md) once. A chat asks before using it. **Servers and databases** under the composer grants one thread read or write access for an hour. On a remote desktop that means [taking screenshots, or clicking and typing too](docs/servers.md#chat-beside-a-remote-desktop).
 - **Usage** stays visible in the bottom bar. Select it for the full [report](docs/usage.md). The calendar button opens [scheduled tasks](docs/scheduler.md) and the archive.
 

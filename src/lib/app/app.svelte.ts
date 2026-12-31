@@ -37,7 +37,7 @@ export type Toast = {
   tone: 'info' | 'error' | 'success'
   action?: { label: string; run: () => void }
 }
-export type PanelTab = 'changes' | 'files' | 'terminal' | 'resources'
+export type PanelTab = 'changes' | 'files' | 'terminal' | 'resources' | 'tutor'
 export type SettingsPage =
   'general' | 'projects' | 'appearance' | 'providers' | 'usage' | 'git' | 'shortcuts' | 'data'
 
@@ -66,6 +66,9 @@ class App extends Chat {
   area = $state<Area>('threads')
   settingsPage = $state<SettingsPage | null>(null)
   palette = $state(false)
+  /** Cards of Learn mode that are due, and whether their dialog is open. */
+  review = $state(0)
+  reviewing = $state(false)
   sidebarWidth = $state(292)
   sidebarOpen = $state(true)
   panelWidth = $state(440)
@@ -175,7 +178,7 @@ class App extends Chat {
     return this.rows.filter((row) => !row.archived && !row.owner && row.stage !== 'blank')
   }
   children(id: string) {
-    return this.rows.filter((row) => row.owner === id).reverse()
+    return this.rows.filter((row) => row.owner === id && !row.helper).reverse()
   }
   /** A thread is as busy as its subagents, and one that waits for an answer comes first. */
   statusOf(row: ThreadRow): ThreadRow['status'] {
@@ -191,6 +194,7 @@ class App extends Chat {
     this.limitStatus = list.limitStatus ?? []
     this.accounts = list.accounts ?? {}
     this.usage = list.usage ?? []
+    this.review = list.review ?? 0
   }
 
   /** The runtime skips providers it asked a few minutes ago, so this is cheap to call. */
