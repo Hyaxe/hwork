@@ -10,7 +10,7 @@
 
 # Browser development
 
-Run npm ci with Node 22.23 or newer. On Windows, npm run dev starts the real profile with Vite and opens your signed-in browser. npm run demo uses a fresh temporary seeded profile and scripted replies. For separate demos use different ports, for example `npm run demo -- --port 5234 --no-open`. Port 0 chooses a free port. Add `--no-watch` to disable backend restarts. UI hot reload stays active. With watching enabled, changes under electron/ or server/ interrupt active turns and reset the demo fixtures. Screenshot and browser test runs disable backend watching. Open the launch URL printed in that terminal and keep it private. The redirect removes the token. Tabs on the same URL share one workspace. Ctrl+C stops a server you started.
+Run npm ci with Node 22.23 or newer. On Windows, npm run dev starts the real profile with Vite and opens your signed-in browser. npm run demo uses a fresh temporary seeded profile and scripted replies. For separate demos use different ports, for example `npm run demo -- --port 5234 --no-open`. Port 0 chooses a free port. Add `--no-watch` to disable backend restarts. UI hot reload stays active. With watching enabled, changes under electron/ or server/ interrupt active turns and reset the demo fixtures. Screenshot and browser test runs disable backend watching. Vite ignores `.svelte-kit/generated`, because every development server writes it when it starts and that reloaded the open pages of the others. Restart the server after adding a route. Open the launch URL printed in that terminal and keep it private. The redirect removes the token. Tabs on the same URL share one workspace. Ctrl+C stops a server you started.
 
 ## Screenshots and browser tests
 

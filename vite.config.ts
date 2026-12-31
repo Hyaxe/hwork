@@ -33,7 +33,12 @@ function browserDependencies() {
 }
 
 export default defineConfig(({ command }) => ({
-  server: { host: '127.0.0.1', cors: false },
+  server: {
+    host: '127.0.0.1',
+    cors: false,
+    // Every dev server writes these again when it starts, which reloaded the pages of the others.
+    watch: { ignored: ['**/.svelte-kit/generated/**'] }
+  },
   optimizeDeps: { include: command === 'serve' ? browserDependencies() : [] },
   // The content policy allows fonts from this origin only, so small subsets must stay files.
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
