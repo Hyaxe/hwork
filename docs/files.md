@@ -14,6 +14,8 @@ Use Files on a trusted local project. The Node runtime receives createFiles({ pu
 | delete         | path, version?                 | Request the Windows Recycle Bin                                  |
 | watch, unwatch |                                | Acquire or release a shared recursive folder watcher             |
 
+Links in replies open here. `src/lib/files/link.ts` reads the path and line of `C:/work/a.ts:42`, `C:\work\a.ts`, `file:///C:/work/a.ts#L42` and paths relative to the project, also with spaces. A file outside the project shows a message instead, and network paths and other schemes open nothing.
+
 Git check-ignore filters paths in batches where available. Ignore rules govern discovery only. Search skips common generated trees and scans up to 3,000 directories, 50,000 entries, 8,000 entries per directory and four million path characters. Queries accept up to 150 characters and 12 terms. Refresh after external changes if watching is unavailable.
 
 Watchers coalesce events over 150 ms, invalidate search results and push { event: 'files', folder }. Git metadata and node_modules events are skipped. Balance watch with unwatch and call files.close() at shutdown.

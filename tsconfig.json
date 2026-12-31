@@ -1,4 +1,4 @@
 {
   "extends": "./.svelte-kit/tsconfig.json",
-  "compilerOptions": { "strict": true, "skipLibCheck": true, "moduleResolution": "bundler" }
+  "compilerOptions": { "strict": true, "skipLibCheck": true, "moduleResolution": "bundler", "allowImportingTsExtensions": true }
 }

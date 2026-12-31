@@ -9,6 +9,7 @@
   import { viewer } from './viewer.svelte'
   import { useChat } from './context'
   import { files } from '$lib/files/state.svelte'
+  import { fileLink, unseal } from '$lib/files/link'
   import { app } from '$lib/app/app.svelte'
 
   let {
@@ -92,17 +93,16 @@
     const link = (event.target as HTMLElement).closest('a')
     if (!link) return
     event.preventDefault()
-    const href = link.getAttribute('href') ?? ''
+    const href = unseal(link.getAttribute('href') ?? '')
     if (/^https?:\/\//i.test(href)) return void window.open(href, '_blank', 'noopener,noreferrer')
-    if (/^[a-z]+:/i.test(href) && !/^[a-z]:[\\/]/i.test(href)) return
-    const [, path, line] = /^(.*?)(?:(?::|#L)(\d+))?$/.exec(decodeURIComponent(href)) ?? []
-    if (!path) return
+    const file = fileLink(href)
+    if (!file) return
     const media = sourceOf(href, base)
     if (media?.type === 'image')
       return viewer.show([{ href, alt: link.textContent ?? '', base }], 0, chat.thread?.id)
     if (chat !== app) return
     app.panelTab = 'files'
-    files.open(path, line ? +line : undefined)
+    files.open(file.path, file.line)
   }
 </script>
 

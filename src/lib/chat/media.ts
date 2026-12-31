@@ -1,4 +1,5 @@
 import { Marked, type Token, type Tokens } from 'marked'
+import { seal } from '../files/link.ts'
 
 export type Embed = { href: string; alt: string }
 export type MediaType = 'image' | 'video' | 'audio'
@@ -14,10 +15,30 @@ export const typeOf = (path: string) => kinds.find(([, pattern]) => pattern.test
 const loose =
   /^!\[([^\]\n]*)\]\(\s*<?((?!https?:|data:)[^<>\n]*?\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|mp4|m4v|mov|webm|mp3|m4a|wav|ogg|flac))>?(?:\s+"[^"\n]*")?\s*\)/i
 
+/** A link to a file of this computer, with the same problems. */
+const looseLink =
+  /^\[((?:\\.|`[^`\n]*`|[^[\]\\`\n])+)\]\(\s*<?((?:[a-z]:[\\/]|file:)(?:[^()<>\n]|\([^()\n]*\))*?)>?(?:\s+"[^"\n]*")?\s*\)/i
+const quote = (value: string) =>
+  value.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
 /** Markdown the way models write it. */
 export const markdown = new Marked({
   tokenizer: {
     link(source) {
+      const file = looseLink.exec(source)
+      if (file) {
+        this.lexer.state.inLink = true
+        const tokens = this.lexer.inlineTokens(file[1])
+        this.lexer.state.inLink = false
+        return {
+          type: 'link',
+          raw: file[0],
+          href: file[2],
+          title: null,
+          text: file[1],
+          tokens
+        } as Tokens.Link
+      }
       const match = loose.exec(source)
       if (!match) return false
       return {
@@ -31,11 +52,14 @@ export const markdown = new Marked({
     }
   },
   renderer: {
+    link({ href, tokens }) {
+      const sealed = seal(href)
+      if (sealed === href) return false
+      return `<a href="${sealed}">${this.parser.parseInline(tokens)}</a>`
+    },
     // Pictures are drawn by the interface. Inside lists and tables their place keeps a link.
     image({ href, text }) {
-      const quote = (value: string) =>
-        value.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-      return `<a href="${quote(href)}">${quote(text || nameOf(href))}</a>`
+      return `<a href="${quote(seal(href))}">${quote(text || nameOf(href))}</a>`
     }
   }
 })

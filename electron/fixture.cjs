@@ -215,6 +215,14 @@ function start(o, sink) {
       )
     if (stop) return
     if (/search/i.test(topic)) item('search', { query: 'retry policy' })
+    if (/file link/i.test(topic)) {
+      const at = path.join(o.folder, 'src', 'retry.ts')
+      await stream(
+        'text',
+        `The limit is in [the handler](${at}:3), next to [its test](<${at.replace('retry.ts', 'retry.test.ts').replaceAll('\\', '/')}:2>). [Outside](C:/Windows/win.ini) is not part of it.`,
+        'links'
+      )
+    }
     if (/subagent|delegate/i.test(topic) && o.orchestrate && o.endpoint) {
       const count = await delegateSamples(o)
       await stream(

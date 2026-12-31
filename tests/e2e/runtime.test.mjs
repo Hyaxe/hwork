@@ -103,6 +103,26 @@ test('keys reach projects, threads and tabs, and a renamed project shows everywh
   })
 })
 
+test('a link to a file opens it at its line, and one outside the project says so', async () => {
+  await withDemo(async (page) => {
+    await page.locator('aside').getByText('Update the setup guide').first().click()
+    await page.locator('[data-composer]').first().fill('Show a file link')
+    await page.locator('[aria-label="Send message"]').click()
+    const reply = page.locator('[data-turn]').filter({ hasText: 'Show a file link' })
+    await reply.getByRole('link', { name: 'the handler' }).click()
+    const editor = page.locator('.cm-content:visible')
+    await editor.getByText('ceiling').first().waitFor()
+    await reply.getByRole('link', { name: 'its test' }).click()
+    await editor
+      .getByText('describe', { exact: false })
+      .or(editor.getByText('vitest'))
+      .first()
+      .waitFor()
+    await reply.getByRole('link', { name: 'Outside' }).click()
+    await page.getByText('That file is outside this project.').waitFor()
+  })
+})
+
 test('a long command keeps its answers on screen in a short window with the terminal open', async () => {
   await withDemo(
     async (page) => {
